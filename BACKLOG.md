@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-047 — Capture Cloudflare development scaffold
+
+**Completed:** 2026-12-03 (local source verification). TypeScript Worker, Wrangler/D1 binding configuration, generated types and Vitest tooling. This is an isolated prototype; no operational migration or deployment is included. JH-023/JH-024 remain parked pending evidence for replacement.
+
 ### JH-001 — Verify posting availability in Apps Script
 
 **Completed:** 2026-11-24 (source implementation and synthetic fixture verification; deployment and live execution pending under JH-045). Added read-only preview and live reconciliation with schema validation, shared board fetches, direct confirmation of missing postings, supported/unknown/unsupported classifications, first archived closure date in Last Checked, and append/read-back/delete recovery. Protects existing applications, history conflicts, duplicate identities and changed source values; preserves forms and drafts. Ashby absence, null or redirects alone are not closure. Actual Sheets behavior, live ATS response shapes and unattended execution require JH-045; AI fallback remains in place.

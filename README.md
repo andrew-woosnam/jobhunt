@@ -77,6 +77,12 @@ flowchart TD
 
 ## Development and deployment
 
+### Cloudflare prototype (JH-047 / JH-048)
+
+`jobhunt-web/` contains an experimental TypeScript Cloudflare Worker with Wrangler, generated runtime types and Vitest tooling. This prototype does not replace the operational Sheets/Apps Script system. Database migration, live integration and deployment are not verified or authorized by source development.
+
+From `jobhunt-web/`, run `npm ci`, `npm run cf-typegen`, `npx tsc --noEmit` and `npm test -- --run`. `npm run dev` starts development; the current `DB` binding has `remote: true`, so development can access the configured remote D1 database. Use an isolated database or disable remote bindings before experiments with private data. Tests explicitly disable remote bindings. Deployment and remote migrations require separate authorization.
+
 Apps Script source and its manifest live in [`apps-script/`](apps-script/). Google hosts and executes the script; the repository is the source of truth. Use Google's [clasp CLI](https://developers.google.com/apps-script/guides/clasp) to synchronize local source with an existing Apps Script project.
 
 One-time setup: install `@google/clasp`, enable the Apps Script API, authenticate with `clasp login`, and configure a local `.clasp.json` for the target project. Keep project-specific configuration and credentials out of Git.
