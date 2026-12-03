@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-048 — Add prototype D1 schema and listings query
+
+**Completed:** 2026-12-03 (local synthetic verification). Initial companies/listings/applications/application-questions migration and read-only listings endpoint; tests cover migration application, empty queue, exclusions, fit override and ordering. Depends on JH-047. Remote migration, deployment, authentication and operational consumer integration are outside this increment; the existing tracker remains authoritative.
+
 ### JH-047 — Capture Cloudflare development scaffold
 
 **Completed:** 2026-12-03 (local source verification). TypeScript Worker, Wrangler/D1 binding configuration, generated types and Vitest tooling. This is an isolated prototype; no operational migration or deployment is included. JH-023/JH-024 remain parked pending evidence for replacement.

@@ -81,6 +81,8 @@ flowchart TD
 
 `jobhunt-web/` contains an experimental TypeScript Cloudflare Worker with Wrangler, generated runtime types and Vitest tooling. This prototype does not replace the operational Sheets/Apps Script system. Database migration, live integration and deployment are not verified or authorized by source development.
 
+The initial D1 migration defines companies, listings, applications and application questions. `/api/listings` returns listing IDs, company names, titles, apply URLs and effective fit (manual override before assessed fit), excluding closed, dismissed and applied listings. Other paths return 404. Local synthetic tests apply the migration and verify queue filtering, fit precedence and ordering. No frontend, authentication or Sheets synchronization is implemented.
+
 From `jobhunt-web/`, run `npm ci`, `npm run cf-typegen`, `npx tsc --noEmit` and `npm test -- --run`. `npm run dev` starts development; the current `DB` binding has `remote: true`, so development can access the configured remote D1 database. Use an isolated database or disable remote bindings before experiments with private data. Tests explicitly disable remote bindings. Deployment and remote migrations require separate authorization.
 
 Apps Script source and its manifest live in [`apps-script/`](apps-script/). Google hosts and executes the script; the repository is the source of truth. Use Google's [clasp CLI](https://developers.google.com/apps-script/guides/clasp) to synchronize local source with an existing Apps Script project.
