@@ -18,7 +18,8 @@
 			"database_id": "034ec643-063b-471d-ada6-3ce1d4215e41",
 			"remote": true
 		}
-	]
+	],
+	"assets": { "directory": "./public" },
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
