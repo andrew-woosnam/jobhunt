@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-051 — Display application questions and saved drafts
+
+**Completed:** 2026-12-03 (local synthetic rendering verification). Listing details query questions by position/ID, escape question and draft text, display copy buttons for saved drafts, collapse blank drafts and explain empty question sets. Depends on JH-050. Browser clipboard interaction and visual rendering remain unverified; importing or editing answers is outside this increment.
+
 ### JH-050 — Add prototype listing details and fit ordering
 
 **Completed:** 2026-12-03 (local synthetic verification). Queue links to read-only listing details with company, fit, notes and HTTP(S) apply link. Queue sorts by effective fit before company/title/ID. Tests cover fit ordering, detail rendering, escaped content, unsafe link omission, valid links and missing/invalid IDs. Depends on JH-049. Browser rendering and operational integration remain unverified.

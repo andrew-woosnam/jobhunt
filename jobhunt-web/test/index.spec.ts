@@ -66,6 +66,19 @@ describe("listings API", () => {
       expect(html).toContain('&lt;b&gt;Private note&lt;/b&gt;');
       expect(html).not.toContain('href="javascript:');
       expect(html).toContain('Unassessed');
+      expect(html).toContain('No questions imported.');
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'second', 2, 'Later question', '   ')"),
+        env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'first', 1, ?, ?)")
+          .bind('<b>Why us?</b>', '<script>example</script>'),
+      ]);
+      const withQuestions = await exports.default.fetch("https://example.com/listings/1");
+      const questionHtml = await withQuestions.text();
+      expect(questionHtml).toContain('&lt;b&gt;Why us?&lt;/b&gt;');
+      expect(questionHtml).toContain('&lt;script&gt;example&lt;/script&gt;');
+      expect(questionHtml).toContain('Copy answer');
+      expect(questionHtml).toContain('<details><summary>Later question</summary><p>No draft saved.</p></details>');
+      expect(questionHtml.indexOf('&lt;b&gt;Why us?')).toBeLessThan(questionHtml.indexOf('Later question'));
       await env.DB.prepare("UPDATE listings SET apply_url = 'https://example.com/apply' WHERE id = 1").run();
       const valid = await exports.default.fetch("https://example.com/listings/1/");
       expect(await valid.text()).toContain('href="https://example.com/apply"');
@@ -73,6 +86,7 @@ describe("listings API", () => {
       expect((await exports.default.fetch("https://example.com/listings/invalid")).status).toBe(404);
     } finally {
       await env.DB.batch([
+        env.DB.prepare("DELETE FROM application_questions"),
         env.DB.prepare("DELETE FROM listings"),
         env.DB.prepare("DELETE FROM companies"),
       ]);
