@@ -1,5 +1,6 @@
 interface Listing {
   id: number;
+  retrieved_field_count: number | null;
   status: string | null;
   applied_on: string | null;
   company: string;
@@ -19,13 +20,44 @@ interface Question {
   draft_answer: string | null;
 }
 
+function layout(title: string, applied: boolean, body: string) {
+  const nav = (href: string, label: string, current: boolean) =>
+    `<a href="${href}"${current ? ' aria-current="page"' : ''}>${label}</a>`;
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>${escapeHtml(title)} · Job Hunt</title><link rel="stylesheet" href="/app.css"></head>
+    <body><header><nav aria-label="Main"><strong>Job Hunt</strong>${nav("/", "Queue", !applied)}${nav("/applications", "Applications", applied)}</nav></header>
+    <main>${body}</main></body></html>`, { headers: { "Content-Type":"text/html; charset=utf-8", "Cache-Control":"private, no-store" } });
+}
+
 function questionsSection(questions: Question[]) {
-  const items = questions.map(({ question, draft_answer }) => {
-    const label = escapeHtml(question);
-    if (!draft_answer?.trim()) return `<details><summary>${label}</summary><p>No draft saved.</p></details>`;
-    return `<article><h3>${label}</h3><p class="answer">${escapeHtml(draft_answer)}</p><button type="button">Copy answer</button> <span role="status"></span></article>`;
-  });
-  return `<section id="questions"><h2>Questions &amp; answers</h2>${items.join("") || "<p>No questions imported.</p>"}</section>`;
+  const drafts = questions.filter(q => q.draft_answer?.trim());
+  const other = questions.filter(q => !q.draft_answer?.trim());
+  const articles = drafts.map(q => `<article><h3>${escapeHtml(q.question)}</h3><p class="answer">${escapeHtml(q.draft_answer!)}</p><button type="button">Copy answer</button> <span role="status"></span></article>`);
+  return `<section id="questions"><h2>Questions &amp; answers</h2>${articles.join("") || "<p>No drafted answers.</p>"}
+    ${other.length ? `<details><summary>Other form questions (${other.length})</summary><ol>${other.map(q => "<li>" + escapeHtml(q.question) + "</li>").join("")}</ol></details>` : ""}</section>`;
+}
+
+type Coverage = {listing_id: number; ready: number; disposition: string | null};
+
+function draftCell(row: Listing, fields: Coverage[]) {
+  const known = row.retrieved_field_count === fields.length && fields.every(f => f.ready || f.disposition);
+  const writing = fields.filter(f => f.ready || f.disposition === "Needs Input");
+  const ready = writing.filter(f => f.ready).length;
+  const label = !known ? "Unknown" : writing.length ? `${ready}/${writing.length}` : "No drafts needed";
+  const dots = known && writing.length <= 6 ? writing.map(f => `<i aria-hidden="true" class="dot${f.ready ? " filled" : ""}"></i>`).join("") : "";
+  const description = known && writing.length ? `${ready} of ${writing.length} answers drafted` : label;
+  return `<a class="drafts" href="/listings/${row.id}#questions" aria-label="${description}">${dots}<span>${label}</span></a>`;
+}
+
+function listPage(rows: Listing[], applied: boolean, coverage = new Map<number,Coverage[]>()) {
+  const title = applied ? "Applications" : "Job queue";
+  const headers = ["Role","Company",...(applied ? ["Status","Date applied"] : ["Drafts","Fit"])];
+  const items = rows.map(row => `<tr><td><a href="/listings/${row.id}">${escapeHtml(row.title)}</a></td><td>${escapeHtml(row.company)}</td>
+    <td>${applied ? escapeHtml(row.status || "") : draftCell(row,coverage.get(row.id) || [])}</td>
+    <td>${escapeHtml(applied ? row.applied_on || "Date unknown" : row.fit || "Unassessed")}</td></tr>`);
+  return layout(title, applied, `<h1>${title}</h1><p class="count">${rows.length} ${applied ? "application" : "open listing"}${rows.length === 1 ? "" : "s"}</p>
+    ${rows.length ? `<table><thead><tr>${headers.map(h => '<th scope="col">' + h + '</th>').join("")}</tr></thead><tbody>${items.join("")}</tbody></table>` : ""}`);
 }
 
 function applicationControl(listing: Listing) {
@@ -66,27 +98,12 @@ function detailPage(listing: Listing, questions: Question[]) {
   const title = escapeHtml(listing.title);
   const url = URL.canParse(listing.apply_url) ? new URL(listing.apply_url) : null;
   const apply = url && ["https:", "http:"].includes(url.protocol)
-    ? `<a class="apply" href="${escapeHtml(url.href)}">Apply on company site</a>` : "";
-  return new Response(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Job Hunt</title>
-<style>
-* { box-sizing: border-box }
-body { margin:0; background:#f7f8f5; color:#202d26; font:16px/1.55 "Segoe UI",system-ui,sans-serif }
-header { background:#183e32; color:white; padding:14px max(5vw,calc((100% - 960px)/2)); font-weight:650 }
-main { width:min(90%,960px); margin:40px auto; overflow-wrap:anywhere }
-a { color:#19553f; text-underline-offset:4px }
-h1 { font:500 clamp(34px,5vw,52px)/1.1 Georgia,serif; max-width:28ch; margin:8px 0 14px }
-.company { margin:32px 0 0; color:#526357 }
-.apply { display:inline-block; padding:9px 15px; background:#183e32; color:white; border-radius:5px }
-section { border-top:1px solid #aab9ae; margin:28px 0; max-width:75ch }
-details, article { padding:12px 0; border-bottom:1px solid #dce3dd } summary, button { cursor:pointer } article h3 { font-size:1rem } section p { white-space:pre-wrap }
-</style></head><body><header>Job Hunt</header><main><a href="/applications">Applications</a> · <a href="/">← Job queue</a>
-<p class="company">${escapeHtml(listing.company)}</p><h1>${title}</h1>
-<p>Fit · <strong>${escapeHtml(listing.fit || "Unassessed")}</strong></p>${apply}
-${applicationControl(listing)}
-<section><h2>Notes</h2><p>${escapeHtml(listing.notes || "No notes yet.")}</p></section>
-${questionsSection(questions)}
+    ? `<a class="button" href="${escapeHtml(url.href)}">${listing.status ? "View posting" : "Apply on company site"}</a>` : "";
+  const applied = Boolean(listing.status);
+  return layout(listing.title, applied, `<a href="${applied ? "/applications" : "/"}">← Back to ${applied ? "applications" : "queue"}</a>
+    <p class="company">${escapeHtml(listing.company)}</p><h1>${title}</h1><p>Fit · <strong>${escapeHtml(listing.fit || "Unassessed")}</strong></p>
+    ${applied ? applicationControl(listing) : ""}<div class="actions">${apply}${applied ? "" : applicationControl(listing)}</div>
+    <section><h2>Notes</h2><p class="notes">${escapeHtml(listing.notes || "No notes yet.")}</p></section>${questionsSection(questions)}
 <script>
 document.querySelector('#questions').addEventListener('click', async event => {
   if (event.target.tagName !== 'BUTTON') return;
@@ -99,7 +116,7 @@ document.querySelector('#questions').addEventListener('click', async event => {
     status.textContent = 'Select the answer and copy it manually.';
   }
 });
-</script></main></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" } });
+</script>`);
 }
 
 const listingFields = `SELECT l.id, c.name AS company, l.title, l.apply_url,
@@ -119,22 +136,29 @@ export default {
         ${listingFields}, a.status, a.applied_on ${listingTables}
         JOIN applications a ON a.listing_id = l.id
         ORDER BY a.applied_on DESC, a.id DESC`).all<Listing>();
-      const items = results.map(row => `<li><a href="/listings/${row.id}">${escapeHtml(row.title)}</a>
-        · ${escapeHtml(row.company)} · ${escapeHtml(row.status || "")} · ${escapeHtml(row.applied_on || "Date unknown")}</li>`);
-      return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Applications · Job Hunt</title><style>body{max-width:960px;margin:48px auto;padding:0 5%;background:#f7f8f5;color:#202d26;font:16px/1.6 system-ui}a{color:#19553f}li{padding:8px 0}</style>
-        <main><a href="/">Job queue</a><h1>Applications</h1>${items.length ? "<ul>" + items.join("") + "</ul>" : "<p>No applications recorded.</p>"}</main></html>`,
-        { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" } });
+      return listPage(results, true);
     }
-    if (path === "/api/listings") {
+    if (path === "/" || path === "/api/listings") {
       const { results } = await env.DB.prepare(`
-        ${listingFields} ${listingTables}
+        ${listingFields}${path === "/" ? ", l.retrieved_field_count" : ""} ${listingTables}
         WHERE l.closed_at IS NULL AND l.dismissed_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id = l.id)
         ORDER BY CASE fit WHEN 'Strong' THEN 1 WHEN 'Good' THEN 2 WHEN 'Stretch' THEN 3 ELSE 4 END,
           c.name COLLATE NOCASE, l.title COLLATE NOCASE, l.id
-      `).all();
-      return Response.json(results);
+      `).all<Listing>();
+      if (path === "/api/listings") return Response.json(results);
+      const coverage = new Map<number,Coverage[]>();
+      const { results: fields } = await env.DB.prepare(`
+        SELECT q.listing_id, length(trim(coalesce(q.draft_answer,''))) > 0 AS ready, q.disposition
+        FROM application_questions q JOIN listings l ON l.id=q.listing_id
+        WHERE l.closed_at IS NULL AND l.dismissed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id=l.id)
+        ORDER BY q.listing_id,q.position,q.id`).all<Coverage>();
+      for (const f of fields) {
+        if (!coverage.has(f.listing_id)) coverage.set(f.listing_id, []);
+        coverage.get(f.listing_id)!.push(f);
+      }
+      return listPage(results, false, coverage);
     }
     const match = /^\/listings\/([1-9]\d*)\/?$/.exec(path);
     if (match) {

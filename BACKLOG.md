@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-053 — Render shared pages with draft coverage
+
+**Completed:** 2026-12-03 (local synthetic verification). Server-rendered queue and applications share navigation, responsive CSS and detail layout. Migration adds retrieved field count and question disposition for conservative draft coverage; incomplete evidence shows Unknown. Details group drafts before collapsed other questions. Depends on JH-051/JH-052. Browser rendering, live migration and operational integration remain unverified.
+
 ### JH-052 — Record confirmed applications in the prototype
 
 **Completed:** 2026-12-03 (local synthetic verification). Human-confirmed dated application form, same-origin and date validation, duplicate-safe insert preserving existing application records, application list and status display. Depends on JH-050. Tests verify rejection, repeat submission preservation and queue/list/detail handoff. Browser form interaction, authentication and live integration remain unverified. JH-003 remains parked for the operational Sheets workflow.

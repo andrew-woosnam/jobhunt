@@ -46,7 +46,7 @@ describe("listings API", () => {
     }
   });
   it("returns 404 for unknown paths", async () => {
-    const response = await exports.default.fetch("https://example.com/");
+    const response = await exports.default.fetch("https://example.com/unknown");
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("Not found");
   });
@@ -102,7 +102,7 @@ describe("listings API", () => {
       expect(html).toContain('&lt;b&gt;Private note&lt;/b&gt;');
       expect(html).not.toContain('href="javascript:');
       expect(html).toContain('Unassessed');
-      expect(html).toContain('No questions imported.');
+      expect(html).toContain('No drafted answers.');
       await env.DB.batch([
         env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'second', 2, 'Later question', '   ')"),
         env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'first', 1, ?, ?)")
@@ -113,8 +113,20 @@ describe("listings API", () => {
       expect(questionHtml).toContain('&lt;b&gt;Why us?&lt;/b&gt;');
       expect(questionHtml).toContain('&lt;script&gt;example&lt;/script&gt;');
       expect(questionHtml).toContain('Copy answer');
-      expect(questionHtml).toContain('<details><summary>Later question</summary><p>No draft saved.</p></details>');
+      expect(questionHtml).toContain('Other form questions (1)');
+      expect(questionHtml).toContain('<li>Later question</li>');
       expect(questionHtml.indexOf('&lt;b&gt;Why us?')).toBeLessThan(questionHtml.indexOf('Later question'));
+      const queuePage = () => exports.default.fetch('https://example.com/');
+      expect(await (await queuePage()).text()).toContain('<span>Unknown</span>');
+      await env.DB.batch([
+        env.DB.prepare('UPDATE listings SET retrieved_field_count = 2 WHERE id = 1'),
+        env.DB.prepare("UPDATE application_questions SET disposition = 'Needs Input' WHERE field_id = 'second'"),
+      ]);
+      const covered = await (await queuePage()).text();
+      expect(covered).toContain('1 of 2 answers drafted');
+      expect(covered).toContain('<span>1/2</span>');
+      await env.DB.prepare("UPDATE application_questions SET disposition = 'Not Needed' WHERE field_id = 'second'").run();
+      expect(await (await queuePage()).text()).toContain('<span>1/1</span>');
       await env.DB.prepare("UPDATE listings SET apply_url = 'https://example.com/apply' WHERE id = 1").run();
       const valid = await exports.default.fetch("https://example.com/listings/1/");
       expect(await valid.text()).toContain('href="https://example.com/apply"');
