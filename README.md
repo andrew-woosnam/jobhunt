@@ -89,6 +89,8 @@ Queue roles link to `/listings/:id`, which displays company, effective fit, note
 
 Listing details also display imported application questions in position/ID order. Saved drafts have a Copy answer button with clipboard failure guidance; questions without a substantive draft are collapsed and labeled accordingly. Empty question sets show an explicit message. This view is read-only; importing questions and editing drafts are not implemented in the prototype.
 
+Listing details include a human-confirmed Mark applied form, defaulting the application date to today in America/Los_Angeles. The same-origin form validates the date and records Applied only when no application already exists, preserving prior status/date on repeat submissions. Recorded applications leave the queue and appear at `/applications`, ordered by application date and ID descending. This records bookkeeping only; it does not submit an employer application. Authentication remains unimplemented; live use and deployment require separate review.
+
 Apps Script source and its manifest live in [`apps-script/`](apps-script/). Google hosts and executes the script; the repository is the source of truth. Use Google's [clasp CLI](https://developers.google.com/apps-script/guides/clasp) to synchronize local source with an existing Apps Script project.
 
 One-time setup: install `@google/clasp`, enable the Apps Script API, authenticate with `clasp login`, and configure a local `.clasp.json` for the target project. Keep project-specific configuration and credentials out of Git.

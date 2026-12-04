@@ -9,6 +9,42 @@ beforeAll(async () => {
 });
 
 describe("listings API", () => {
+  it("records a human-confirmed application once and rejects invalid requests", async () => {
+    const submit = (date: string, origin = 'https://example.com') => exports.default.fetch('https://example.com/listings/90/apply', {
+      method: 'POST', redirect: 'manual', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ applied_on: date }),
+    });
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO companies (id, name) VALUES (90, 'Synthetic Employer')"),
+      env.DB.prepare("INSERT INTO listings (id, company_id, title, apply_url) VALUES (90, 90, 'Example Role', 'https://example.com/apply')"),
+    ]);
+    try {
+      expect((await exports.default.fetch('https://example.com/listings/90/apply')).status).toBe(405);
+      expect((await submit('2026-12-03', 'https://other.example')).status).toBe(403);
+      expect((await submit('2026-02-30')).status).toBe(400);
+      const response = await submit('2026-12-03');
+      expect(response.status).toBe(303);
+      expect(response.headers.get('location')).toBe('https://example.com/listings/90');
+      await submit('2026-12-02');
+      expect(await env.DB.prepare('SELECT applied_on, status FROM applications WHERE listing_id = 90').all()).toMatchObject({
+        results: [{ applied_on: '2026-12-03', status: 'Applied' }],
+      });
+      const queue = await exports.default.fetch('https://example.com/api/listings');
+      expect(await queue.json()).toEqual([]);
+      const applications = await exports.default.fetch('https://example.com/applications');
+      expect(await applications.text()).toContain('Example Role');
+      const detail = await exports.default.fetch('https://example.com/listings/90');
+      const html = await detail.text();
+      expect(html).toContain('Application status: <strong>Applied</strong>');
+      expect(html).not.toContain('Confirm applied');
+    } finally {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM applications WHERE listing_id = 90'),
+        env.DB.prepare('DELETE FROM listings WHERE id = 90'),
+        env.DB.prepare('DELETE FROM companies WHERE id = 90'),
+      ]);
+    }
+  });
   it("returns 404 for unknown paths", async () => {
     const response = await exports.default.fetch("https://example.com/");
     expect(response.status).toBe(404);
