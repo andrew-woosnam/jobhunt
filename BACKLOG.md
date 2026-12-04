@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-050 — Add prototype listing details and fit ordering
+
+**Completed:** 2026-12-03 (local synthetic verification). Queue links to read-only listing details with company, fit, notes and HTTP(S) apply link. Queue sorts by effective fit before company/title/ID. Tests cover fit ordering, detail rendering, escaped content, unsafe link omission, valid links and missing/invalid IDs. Depends on JH-049. Browser rendering and operational integration remain unverified.
+
 ### JH-049 — Capture read-only prototype job queue page
 
 **Source captured:** 2026-12-03. Static HTML job queue consumes `/api/listings`, displays role links, company and fit, and handles loading, empty and failed requests with retry. Wrangler serves the public assets directory. Depends on JH-048. Browser rendering and end-to-end interaction remain unverified; no deployment or operational integration is included.

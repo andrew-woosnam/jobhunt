@@ -51,15 +51,10 @@ async function loadQueue() {
       const row = rows.insertRow();
       const role = row.insertCell();
       role.textContent = listing.title;
-      if (URL.canParse(listing.apply_url)) {
-        const url = new URL(listing.apply_url);
-        if (['https:', 'http:'].includes(url.protocol)) {
-          const link = document.createElement('a');
-          link.href = url.href;
-          link.textContent = listing.title;
-          role.replaceChildren(link);
-        }
-      }
+      const link = document.createElement('a');
+      link.href = '/listings/' + listing.id;
+      link.textContent = listing.title;
+      role.replaceChildren(link);
       row.insertCell().textContent = listing.company;
       const fit = document.createElement('strong');
       fit.textContent = listing.fit || 'Unassessed';
@@ -80,3 +75,4 @@ loadQueue();
 </script>
 </body>
 </html>
+

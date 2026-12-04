@@ -38,12 +38,41 @@ describe("listings API", () => {
       const response = await exports.default.fetch("https://example.com/api/listings");
       expect(response.headers.get("content-type")).toContain("application/json");
       expect(await response.json()).toEqual([
-        { id: 5, company: "Example Co", title: "A role", apply_url: "https://example.com/5", fit: "Good" },
         { id: 1, company: "Example Co", title: "B role", apply_url: "https://example.com/1", fit: "Strong" },
+        { id: 5, company: "Example Co", title: "A role", apply_url: "https://example.com/5", fit: "Good" },
       ]);
     } finally {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM applications"),
+        env.DB.prepare("DELETE FROM listings"),
+        env.DB.prepare("DELETE FROM companies"),
+      ]);
+    }
+  });
+
+  it("renders escaped listing details and omits unsafe apply links", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO companies (id, name) VALUES (1, 'Example Co')"),
+      env.DB.prepare("INSERT INTO listings (id, company_id, title, apply_url, notes) VALUES (1, 1, ?, ?, ?)")
+        .bind('<script>alert(1)</script>', 'javascript:alert(1)', '<b>Private note</b>'),
+    ]);
+    try {
+      const response = await exports.default.fetch("https://example.com/listings/1");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("text/html");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      const html = await response.text();
+      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(html).toContain('&lt;b&gt;Private note&lt;/b&gt;');
+      expect(html).not.toContain('href="javascript:');
+      expect(html).toContain('Unassessed');
+      await env.DB.prepare("UPDATE listings SET apply_url = 'https://example.com/apply' WHERE id = 1").run();
+      const valid = await exports.default.fetch("https://example.com/listings/1/");
+      expect(await valid.text()).toContain('href="https://example.com/apply"');
+      expect((await exports.default.fetch("https://example.com/listings/999")).status).toBe(404);
+      expect((await exports.default.fetch("https://example.com/listings/invalid")).status).toBe(404);
+    } finally {
+      await env.DB.batch([
         env.DB.prepare("DELETE FROM listings"),
         env.DB.prepare("DELETE FROM companies"),
       ]);
