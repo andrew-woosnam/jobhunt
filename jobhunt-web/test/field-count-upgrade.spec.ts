@@ -34,7 +34,7 @@ it('atomically rejects conflicting legacy counts, then safely upgrades and prese
   await env.DB.prepare('UPDATE listings SET retrieved_field_count = 4 WHERE id = 501').run();
   await applyD1Migrations(env.DB, migrations);
   expect((await env.DB.prepare('PRAGMA table_info(listings)').all()).results.map(column => column.name)).not.toContain('retrieved_field_count');
-  expect((await env.DB.prepare('SELECT * FROM application_forms WHERE listing_id != 500 ORDER BY listing_id').all()).results).toEqual(formsBefore);
+  expect((await env.DB.prepare('SELECT listing_id,status,field_count,checked_at,checked_on,error FROM application_forms WHERE listing_id != 500 ORDER BY listing_id').all()).results).toEqual(formsBefore);
   expect(await env.DB.prepare('SELECT status, field_count, checked_on, checked_at FROM application_forms WHERE listing_id = 500').first())
     .toEqual({ status: 'Retrieved', field_count: 2, checked_on: null, checked_at: null });
   expect(await env.DB.prepare('SELECT * FROM application_forms WHERE listing_id = 504').first()).toBeNull();

@@ -8,6 +8,10 @@ export interface FormQuestion {
   options: Record<string, unknown>[];
 }
 
+export class FormHttpError extends Error {
+  constructor(public readonly status: number) { super(`HTTP ${status}`); }
+}
+
 type FetchForm = (url: string, init?: RequestInit) => Promise<Response>;
 
 function object(value: unknown): Record<string, unknown> {
@@ -54,7 +58,7 @@ export async function retrieveForm(url: string, request: FetchForm = fetch): Pro
       body: JSON.stringify({ operationName: 'ApiJobPosting', variables: { o: ashby[1], j: ashby[2] }, query: ashbyQuery }),
     })
     : await request(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(greenhouse![1])}/jobs/${greenhouse![2]}?questions=true`, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new FormHttpError(response.status);
   const payload = object(await response.json());
   let questions: FormQuestion[];
   if (ashby) {

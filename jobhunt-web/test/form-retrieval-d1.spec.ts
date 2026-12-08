@@ -90,3 +90,58 @@ it('rejects forms above the question bound before writing questions', async () =
   expect(await retrieveOutstandingForms(env.DB,{request})).toEqual([{listingId:800,status:'Failed'}]);
   expect((await questions()).results).toEqual([]);
 });
+
+const at = (minutes: number) => () => new Date(Date.parse('2026-12-08T20:00:00Z') + minutes * 60_000);
+it.each([408,425,429,500,503])('retries transient HTTP %s with spacing and recovers safely', async status => {
+  await env.DB.prepare("INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer,disposition) VALUES (800,'why',0,'why','Keep','Needs Input')").run();
+  await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>new Response('',{status})});
+  expect(await form()).toMatchObject({attempt_count:1,retry_state:'Pending',next_retry_at:'2026-12-08T20:15:00.000Z'});
+  expect(await retrieveOutstandingForms(env.DB,{now:at(14),request})).toEqual([]);
+  expect(await retrieveOutstandingForms(env.DB,{now:at(15),request})).toEqual([{listingId:800,status:'Retrieved'}]);
+  expect(await form()).toMatchObject({attempt_count:2,retry_state:null,next_retry_at:null});
+  expect((await questions()).results.find(q=>q.field_id==='why')).toMatchObject({draft_answer:'Keep',disposition:'Needs Input'});
+  expect(await retrieveOutstandingForms(env.DB,{now:at(100),request})).toEqual([]);
+});
+it('exhausts network retries and reports stable evidence without retrying again', async () => {
+  const fail = async () => { throw Error('private external detail'); };
+  for (const minute of [0,15,75]) await retrieveOutstandingForms(env.DB,{now:at(minute),request:fail});
+  expect(await form()).toMatchObject({attempt_count:3,retry_state:'Exhausted',next_retry_at:null,error:'Transient transport/HTTP failure'});
+  const saved = await form();
+  expect(await retrieveOutstandingForms(env.DB,{now:at(1000),request})).toEqual([]);
+  expect(await form()).toEqual(saved);
+});
+it.each([400,401,403,404,410,422])('does not retry terminal HTTP %s', async status => {
+  await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>new Response('',{status})});
+  expect(await form()).toMatchObject({attempt_count:1,retry_state:'Review',next_retry_at:null});
+  expect(await retrieveOutstandingForms(env.DB,{now:at(100),request})).toEqual([]);
+});
+it('does not retry malformed evidence', async () => {
+  await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>Response.json({questions:'invalid'})});
+  expect(await form()).toMatchObject({retry_state:'Review'});
+  expect(await retrieveOutstandingForms(env.DB,{now:at(100),request})).toEqual([]);
+});
+it('recovers an interrupted attempt and fences its stale writer', async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const ready = new Promise<void>(resolve=>{started=resolve;});
+  const gate = new Promise<void>(resolve=>{release=resolve;});
+  const old = retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>{started();await gate;return Response.json({questions:[]});}});
+  await ready;
+  expect(await retrieveOutstandingForms(env.DB,{now:at(1),request})).toEqual([]);
+  await retrieveOutstandingForms(env.DB,{now:at(15),request});
+  release();
+  await old;
+  expect(await form()).toMatchObject({status:'Retrieved',field_count:2,attempt_count:2});
+  expect((await questions()).results).toHaveLength(2);
+});
+
+it('bounds interrupted final attempts and preserves eligibility decisions', async () => {
+  await env.DB.prepare("INSERT INTO application_forms(listing_id,status,attempt_count,retry_state,next_retry_at) VALUES (800,'Failed',2,'Pending','2026-12-08T20:00:00.000Z')").run();
+  await env.DB.prepare("UPDATE listings SET fit_override='Stretch',notes='Human decision' WHERE id=800").run();
+  await env.DB.prepare("INSERT INTO applications(listing_id,status) VALUES (800,'Applied')").run();
+  expect(await retrieveOutstandingForms(env.DB,{now:at(0),request})).toEqual([]);
+  await env.DB.prepare('DELETE FROM applications WHERE listing_id=800').run();
+  await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>new Response('',{status:503})});
+  expect(await form()).toMatchObject({attempt_count:3,retry_state:'Exhausted',next_retry_at:null});
+  expect(await env.DB.prepare('SELECT fit_override,notes FROM listings WHERE id=800').first()).toEqual({fit_override:'Stretch',notes:'Human decision'});
+});

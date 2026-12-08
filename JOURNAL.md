@@ -257,3 +257,10 @@ Remote Wrangler --file execution has not displayed SELECT results in the user's 
 ## 2026-12-08 - JH-025 D1 retrieval persistence
 
 Invalidate retrieval evidence before network work, then atomically upsert question metadata and finalize form status using D1 batch transactions. Preserve drafts/dispositions and obsolete identities; extra stored identities require review rather than deletion. Interrupted/failed records remain Failed for explicit recovery until JH-040 adds bounded retry policy. Default to one listing, maximum three, with response/question/time bounds after reviewing current Cloudflare free-tier limits (linked in README). Synthetic tests prove rollback after an injected mid-batch failure and subsequent explicit recovery. These checks do not establish production CPU usage or operational execution. No schedule, remote D1 operation or deployment was performed.
+
+
+## 2026-12-08 - JH-040 bounded retrieval retries
+
+Use feature-specific persisted attempt counts and due times: three total attempts, 15-minute then one-hour spacing for transport failures and HTTP 408/425/429/5xx. Unknown legacy failures and malformed, terminal, unsupported or inconsistent evidence require review rather than inferred retryability. Conditional claims consume attempts before network work, and tokens fence stale question/status writes after interrupted recovery. An interrupted final attempt is exhausted, preventing unbounded work. Preserve all question identities, drafts, dispositions and human decisions. A read-only SQL report exposes causes, due times and review actions; no reset endpoint, schedule or rollout is added.
+
+Synthetic local verification: 82 Worker tests and three SQLite migration/integrity checks pass; source/test TypeScript checks pass. Operational execution, production CPU measurement and remote migration remain unverified. No deployment or production schedule change was performed.
