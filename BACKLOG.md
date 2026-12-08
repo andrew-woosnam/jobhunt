@@ -6,7 +6,7 @@ Prioritize improvements that reduce application effort or increase application t
 
 ## Now
 
-No active development ticket; select the next increment from Next.
+Authorized prototype sequence: JH-054 company metadata, JH-055 listing metadata, JH-056 form/question schema, JH-057 posting closure and History, JH-058 application status editing, JH-059 authoritative field-count consumer migration. Each increment uses synthetic local verification; remote changes and deployment are excluded.
 
 ## Next
 
@@ -97,6 +97,10 @@ Material posting change detection is deferred within JH-001 unless stale researc
 Automated application submission and general-purpose agent frameworks remain outside the current scope.
 
 ## Done
+
+### JH-054 - Add prototype company metadata
+
+**Completed:** 2026-12-08 (synthetic local verification). Migration 0003 adds nullable approval and description; tests verify unknown defaults, explicit decisions, invalid approval rejection and preservation of notes. Depends on JH-048. Approval consumers and operational integration remain separate.
 
 ### JH-053 — Render shared pages with draft coverage
 
