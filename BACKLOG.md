@@ -4,7 +4,7 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 ## Now
 
-JH-054 through JH-059 are complete in source with recorded synthetic local verification. Workers and D1 are the intended operational system; automation cutover is incomplete. Next implementation: JH-025, with bounded retry recovery in JH-040. No live automation, migration or deployment is authorized by development work.
+JH-054 through JH-059 are complete in source with recorded synthetic local verification. Workers and D1 are the intended operational system; automation cutover is incomplete. JH-025 is in progress: standalone TypeScript Ashby/Greenhouse retrieval adapters and sanitized tests are implemented; incremental D1 integration remains outstanding, with bounded retry recovery in JH-040. No live automation, migration or deployment is authorized by development work.
 
 **Operational evidence (user-verified, 2026-12-08):** remote D1 contains 65 companies, 49 listings, 23 applications, 34 forms and 338 questions; zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions. Backup completed. JH-059 preflight found zero conflicting legacy counts and zero counts requiring transfer. The existing deployed Worker is protected by Cloudflare Access. These are user-verified results, not independently executed checks in this reconciliation. Application of migrations 0007/0008 and deployment of the new Worker remain unconfirmed.
 
@@ -18,6 +18,8 @@ Delivery order below is the target sequence, not a blanket dependency on unrelat
 |---|---|---|
 | JH-025 | Port deterministic application form retrieval to the Worker | Reuse JH-004 Ashby/Greenhouse behavior; incrementally select outstanding eligible D1 listings, normalize forms/questions, use stable identities and authoritative application_forms.field_count. Preserve drafts and manual dispositions; missing, failed or inconsistent evidence never means complete coverage. Verify sanitized success, failure, repeat-run and partial-write cases. Legacy scheduling was verified under JH-037/JH-038; this replacement is outstanding. Employer/suitability gates integrate under JH-012/JH-029. |
 | JH-040 | Bounded retrieval retries | Resolve the observed legacy defect that any form record, including Failed, permanently excludes retrieval. In the Worker, distinguish transient from terminal/unsupported outcomes, bound attempts and spacing, surface exhaustion for review, and preserve questions/drafts. Verify recovery, exhaustion and safe repeats. Depends on JH-025; no generic retry framework. |
+
+JH-025 adapter milestone verified locally (2026-12-08): preserved legacy normalized metadata, Ashby exclusions and Greenhouse composite fields; tested success, malformed/ambiguous responses, unsupported ATS URLs, HTTP/JSON/network failures, empty forms and deterministic repeated retrieval. Reused sanitized URL identities from the availability fixtures; no existing form-retrieval fixtures were present. Source and test TypeScript checks passed, along with 54 Worker tests and three SQLite migration checks. D1 selection/writes, draft/disposition preservation, partial-write recovery and operational verification remain unimplemented/unverified. Scheduling remains JH-067; no live retrieval or deployment was performed.
 
 ### 2. Conservative routine-question classification
 
