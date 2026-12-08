@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-056 - Extend prototype application-form schema
+
+**Completed:** 2026-12-08 (synthetic local verification). Migrations 0005/0006 store retrieval records and question metadata. Tests verify retrieval outcomes, unique form identity, foreign keys, nonnegative field counts, boolean required flags, unchanged drafts and foreign-key integrity. Form field_count is authoritative; consumer migration/removal is JH-059. Depends on JH-053/JH-055. Operational integration remains separate.
+
 ### JH-055 - Add prototype listing metadata
 
 **Completed:** 2026-12-08 (synthetic local verification). Migration 0004 stores nullable salary bounds and last-checked timestamp; tests verify defaults, nonnegative constraints, exact timestamp preservation and unchanged manual fit. Depends on JH-048. Filtering and availability consumers remain separate.

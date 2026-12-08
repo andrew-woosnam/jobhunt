@@ -232,3 +232,10 @@ Refined JH-043 priority to favor fit over preparation: Strong 1/2/2, Good 3/4/4,
 ### JH-037/JH-038 — Scheduled retrieval baseline
 
 User temporarily set the Apps Script trigger to ten-minute intervals and supplied two completed time-driven executions on November 24 at 15:24:32 and 15:34:32 Pacific (3.14 s and 8.413 s). Independently read the tracker: 33 eligible listings, zero pending form retrievals, 24 retrieved forms, eight failed forms, one unsupported ATS and 316 unique question identities. Closed trigger configuration and unattended baseline checks. New-listing retrieval and Fit ordering still need observation during ordinary use; JH-039 covers the handoff to drafting. The execution log details and deployed source revision were not independently accessible. Restore a less frequent trigger after testing.
+
+
+## 2026-12-08 - Prototype schema and operational backfill provenance
+
+The user reports the operational data backfill completed. No private backfill data or report is committed, and remote D1 is not inspected or modified in this development session. Operational completion is user-reported; the integrity checks documented here are independently reproducible synthetic local checks, not certification of the remote database.
+
+Use application_forms.field_count as the single retrieved-count authority. Deprecate the listing count now; migrate its consumer and remove the column in JH-059. Retain applied migration filenames and SQL. Temporal values use ISO 8601 TEXT: calendar dates in _on, UTC timestamps in _at. Add companion date columns and move date-only legacy evidence without inventing midnight or source timezone. Posting availability stays independent of application lifecycle.

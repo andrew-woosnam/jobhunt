@@ -87,6 +87,10 @@ Migration `0003_company_metadata.sql` adds employer descriptions and nullable ap
 
 Migration `0004_listing_metadata.sql` adds nullable nonnegative salary bounds and `last_checked_at` (ISO 8601 UTC TEXT). Filtering and availability automation are not introduced by this schema change.
 
+Migrations `0005_application_forms.sql` and `0006_question_metadata.sql` store retrieval outcomes and question type, required flag, instructions and options (JSON-encoded array TEXT when known). `application_forms.field_count` is authoritative; `listings.retrieved_field_count` is deprecated and remains a temporary coverage consumer until JH-059. Retrieval, question import and automation integration are separate work.
+
+All temporal storage uses ISO 8601 TEXT: `_on` is a calendar date and `_at` a UTC timestamp. Historical date-only evidence must retain date precision. Do not invent source precision; new timestamp writes use UTC with `Z`. Existing applied migration filenames and SQL are retained.
+
 From `jobhunt-web/`, run `npm ci`, `npm run cf-typegen`, `npx tsc --noEmit` and `npm test -- --run`. `npm run dev` starts development; the current `DB` binding has `remote: true`, so development can access the configured remote D1 database. Use an isolated database or disable remote bindings before experiments with private data. Tests explicitly disable remote bindings. Deployment and remote migrations require separate authorization.
 
 Queue roles link to `/listings/:id`, which displays company, effective fit, notes and a validated HTTP(S) application link. Details remain accessible for existing listings outside the open queue. The queue sorts by effective fit (Strong, Good, Stretch, then unassessed), followed by company and title without case sensitivity, then ID. Detail responses escape stored text and disable caching; unknown listing IDs return 404.

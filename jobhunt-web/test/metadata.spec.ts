@@ -46,3 +46,34 @@ it("keeps company approval unknown until explicitly decided and rejects invalid 
     await env.DB.prepare('DELETE FROM companies WHERE id = 200').run();
   }
 });
+
+it("stores form outcomes and question metadata without overwriting drafts or inventing precision", async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO companies (id, name) VALUES (202, 'Synthetic Company')"),
+    env.DB.prepare("INSERT INTO listings (id, company_id, title, apply_url) VALUES (202, 202, 'Synthetic Role', 'https://example.com/202')"),
+    env.DB.prepare("INSERT INTO application_forms (listing_id, status, checked_at, field_count) VALUES (202, 'Retrieved', '2026-12-01T12:00:00Z', 1)"),
+    env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer, type, required, instructions, options) VALUES (202, 'q', 0, 'Example?', 'Preserved draft', 'select', 1, 'Choose one', '[\"A\",\"B\"]')"),
+  ]);
+  try {
+    await expect(env.DB.prepare("INSERT INTO application_forms (listing_id, status) VALUES (202, 'Failed')").run()).rejects.toThrow();
+    await expect(env.DB.prepare("INSERT INTO application_forms (listing_id, status) VALUES (99999, 'Failed')").run()).rejects.toThrow();
+    await expect(env.DB.prepare("UPDATE application_forms SET status = 'Unknown' WHERE listing_id = 202").run()).rejects.toThrow();
+    await expect(env.DB.prepare('UPDATE application_forms SET field_count = -1 WHERE listing_id = 202').run()).rejects.toThrow();
+    await expect(env.DB.prepare('UPDATE application_questions SET required = 2 WHERE listing_id = 202').run()).rejects.toThrow();
+    for (const status of ['Failed', 'Unsupported ATS', 'Retrieved']) {
+      await env.DB.prepare('UPDATE application_forms SET status = ? WHERE listing_id = 202').bind(status).run();
+    }
+    expect(await env.DB.prepare('SELECT checked_at, field_count FROM application_forms WHERE listing_id = 202').first())
+      .toEqual({ checked_at: '2026-12-01T12:00:00Z', field_count: 1 });
+    expect(await env.DB.prepare('SELECT draft_answer, type, required, instructions, options FROM application_questions WHERE listing_id = 202').first())
+      .toEqual({ draft_answer: 'Preserved draft', type: 'select', required: 1, instructions: 'Choose one', options: '["A","B"]' });
+    expect((await env.DB.prepare('PRAGMA foreign_key_check').all()).results).toEqual([]);
+  } finally {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM application_questions WHERE listing_id = 202'),
+      env.DB.prepare('DELETE FROM application_forms WHERE listing_id = 202'),
+      env.DB.prepare('DELETE FROM listings WHERE id = 202'),
+      env.DB.prepare('DELETE FROM companies WHERE id = 202'),
+    ]);
+  }
+});
