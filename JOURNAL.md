@@ -232,3 +232,12 @@ Refined JH-043 priority to favor fit over preparation: Strong 1/2/2, Good 3/4/4,
 ### JH-037/JH-038 — Scheduled retrieval baseline
 
 User temporarily set the Apps Script trigger to ten-minute intervals and supplied two completed time-driven executions on November 24 at 15:24:32 and 15:34:32 Pacific (3.14 s and 8.413 s). Independently read the tracker: 33 eligible listings, zero pending form retrievals, 24 retrieved forms, eight failed forms, one unsupported ATS and 316 unique question identities. Closed trigger configuration and unattended baseline checks. New-listing retrieval and Fit ordering still need observation during ordinary use; JH-039 covers the handoff to drafting. The execution log details and deployed source revision were not independently accessible. Restore a less frequent trigger after testing.
+
+
+## 2026-12-08 — Cloudflare source-of-truth direction
+
+The user has chosen to replace the Sheets-based operational store and interface with Cloudflare Workers and D1, incrementally rather than by adding a permanent synchronization layer. This supersedes the earlier preference for Apps Script and the parked database/frontend decisions (JH-023/JH-024). Drive, Gmail and scheduled ChatGPT remain useful; deterministic retrieval and validation belong in the Worker, while AI handles research, judgment, drafting and existing Gmail-assisted reconciliation. No paid LLM API or generalized orchestration is planned.
+
+The committed baseline through JH-050 is a read-only queue/details application. Later interactive management and remote import work were reported during development, but the local working tree, live D1 parity, deployed revision and full active automation definitions were not independently inspected for this documentation update. The versioned drafting prompt still targets Sheets. Do not mistake the architectural decision for a completed cutover.
+
+The main integration risk is whether the actual scheduled ChatGPT environment can securely invoke the private Worker API. Prove that with a small synthetic read/write workflow before expanding API coverage. Complete schema/data parity and reconcile changes since the initial import; reuse proven ATS adapters and failure/closure semantics; test replacement consumers before pausing legacy writers, reconciling the final delta and activating D1-backed workflows. Keep a read-only Sheets archive. Further UI polish is secondary to application throughput and reliable cutover.

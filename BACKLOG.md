@@ -6,11 +6,25 @@ Prioritize improvements that reduce application effort or increase application t
 
 ## Now
 
-No active development ticket; select the next increment from Next.
+### Cloudflare source-of-truth migration (JH-023, JH-024)
+
+The database and custom frontend are active, no longer parked. JH-047–JH-050 establish the committed read-only baseline; subsequent interactive application management and remote imports were reported but need reconciliation with the local working tree and deployment. The following increments are ordered by cutover dependency. Preserve existing ticket IDs; allocate additional IDs only after reconciling the local backlog.
+
+| Increment | Acceptance criteria |
+|---|---|
+| Baseline and interactive workflow (JH-024) | Reconcile local changes with main; verify queue/details, preparation indicators, mark applied/closed, application status handling and private access against the deployed revision. Commit and deploy only with authorization. Defer unrelated UX polish. |
+| Data parity (JH-023) | Inspect current schema and live source/destination under explicit authorization. Map Companies, Listings, Applications, Job History, Application Forms and Application Questions; retain required metadata, employer decisions, dates, fit overrides, historical statuses and closure distinctions, retrieval outcomes, question identities, drafts/dispositions and reference-answer access. Add only necessary schema migrations. Idempotent import reports counts, identity conflicts and differences without overwriting manual changes; verify representative records and referential integrity. Reconcile all changes since the initial import. |
+| Automation access feasibility | Prove the actual scheduled ChatGPT environment can securely reach a narrowly scoped Worker API and read/write a synthetic eligible record with read-back verification. Confirm private authentication, secret handling, authorization and fail-closed behavior; resolve access blockers before expanding the API. No live tracker writes in the proof. |
+| Deterministic form retrieval | Port proven Ashby/Greenhouse form logic to D1-backed Worker execution; preserve eligibility, stable field identity, existing drafts and dispositions, retrieval outcome and bounded transient retries (JH-040). Verify isolated failures and idempotent repeats with fixtures; verify a scheduled run after authorized activation. |
+| Deterministic boards and availability | Reuse JH-044/JH-001 adapters and closure safeguards in Worker execution; share one fetch per board, preserve application history, leave uncertain failures unchanged. Verify preview, repeat execution and scheduled behavior (JH-045/JH-046); then extend approved-employer discovery and filtering (JH-012/JH-011/JH-030). |
+| AI consumers | Migrate discovery/fit, drafting and email confirmation reconciliation individually to authenticated API contracts. Preserve human decisions, candidate evidence boundaries, exact identity matching, blank-only drafts/dispositions and monotonic application transitions. Version instructions as appropriate and prove scheduled access, correct revision, incremental processing and read-back (JH-034–JH-036, JH-039, JH-029, JH-031). Keep existing Sheets prompts active until cutover. |
+| Final cutover and retirement | Inventory all legacy writers and triggers; test replacements without concurrent live writes, pause legacy writers, take a final snapshot and reconcile deltas/conflicts, then activate D1-backed consumers. Verify end-to-end scheduled processing, counts, manual edits and application lifecycle; retain a read-only Sheets archive and documented recovery procedure. Do not restore stale writers or maintain permanent dual writes. |
+
+These increments are planned, not completed. The live database, deployment and scheduled task definitions require separate verification. Independent development can proceed, but no consumer should become a second authority for the same state.
 
 ## Next
 
-Prioritize the following increments in approximate delivery order toward the [intended workflow](README.md#intended-workflow). Independent work can proceed while awaiting scheduled runs; do not make operational verification or practical evaluation a blanket blocker for unrelated work. Reuse existing functionality rather than adding infrastructure.
+The following existing tickets remain relevant to the [intended workflow](README.md#intended-workflow); the cutover increments above take precedence. Apply their acceptance criteria to the D1-backed equivalents where appropriate rather than building new legacy implementations. Independent work can proceed while awaiting scheduled runs; do not make operational verification or practical evaluation a blanket blocker for unrelated work. Reuse existing functionality rather than adding infrastructure.
 
 ### 1. Finish and expose application preparation
 
@@ -28,14 +42,14 @@ Highest immediate return: make the implemented retrieval/drafting pipeline relia
 
 ### 2. Automate known-employer discovery and availability
 
-Shared ATS board retrieval and availability reconciliation are implemented in source. Validate and schedule them before retiring overlapping AI work. Reuse the same board data for subsequent approved-employer discovery and filtering, then hand off judgment to AI.
+Shared ATS board retrieval and availability reconciliation are implemented in Apps Script source. Reuse their behavior in Workers and verify the replacement before retiring overlapping AI work. Reuse board data for approved-employer discovery and filtering, then hand off judgment to AI.
 
 | ID | Improvement | Desired outcome / acceptance criteria | Dependencies |
 |---|---|---|---|
-| JH-045 | Validate and schedule availability reconciliation | Compare dry-run classifications against representative live postings; review ambiguous or unsupported cases and confirm no false closures in the reviewed sample. After explicit deployment authorization, enable a daily Apps Script trigger and verify unattended execution, isolated failures, safe repeat runs and actionable summaries. Retain AI availability checking until verified. | JH-001 |
-| JH-046 | Retire redundant AI availability checks | Inspect the current Job Search task and, after scheduled GAS verification, remove availability checks only for cases reliably handled by Apps Script. Preserve unsupported/ambiguous fallback and all other discovery and evaluation responsibilities. Verify the revised task configuration and subsequent handoff; avoid parallel routine checks. | JH-045 |
+| JH-045 | Validate and schedule availability reconciliation | Compare dry-run classifications against representative live postings; review ambiguous or unsupported cases and confirm no false closures in the reviewed sample. After explicit deployment authorization, enable a daily Worker schedule and verify unattended execution, isolated failures, safe repeat runs and actionable summaries. Retain AI availability checking until verified. | JH-001 |
+| JH-046 | Retire redundant AI availability checks | Inspect the current Job Search task and, after scheduled Worker verification, remove availability checks only for cases reliably handled by the Worker. Preserve unsupported/ambiguous fallback and all other discovery and evaluation responsibilities. Verify the revised task configuration and subsequent handoff; avoid parallel routine checks. | JH-045 |
 | JH-012 | Formalize employer approval | Establish a single authoritative, revisable employer decision (approved, unreviewed, excluded; retain existing labels if equivalent). Retain the single Decision field (redundant Interest already removed), formalize explicit approval, preserve existing human decisions and history, and keep listing priority independent. Only approved employers enter deterministic board discovery; update affected consumers and verify exclusions. | — |
-| JH-011 | Retrieve postings at approved employers | Reuse shared Apps Script board adapters to retrieve published postings from known Ashby and Greenhouse boards daily, normalize metadata and persist new postings using stable ATS identities without duplicates or overwriting manual decisions. Keep newly discovered listings pending evaluation rather than prematurely eligible for preparation. Where discovery and availability overlap, share one board fetch per execution; verify repeat execution and isolated board failures. Defer additional ATS platforms until warranted. | JH-012, JH-044 |
+| JH-011 | Retrieve postings at approved employers | Port and reuse shared ATS board adapters to retrieve published postings from known Ashby and Greenhouse boards daily, normalize metadata and persist new postings using stable ATS identities without duplicates or overwriting manual decisions. Keep newly discovered listings pending evaluation rather than prematurely eligible for preparation. Where discovery and availability overlap, share one board fetch per execution; verify repeat execution and isolated board failures. Defer additional ATS platforms until warranted. | JH-012, JH-044 |
 | JH-030 | Filter obvious listing mismatches | Deterministic filtering excludes clear mismatches using reliable structured constraints; uncertain cases remain eligible for AI evaluation. Preserve manual overrides. | JH-011 |
 | JH-029 | Integrate AI listing fit and priority evaluation | Narrow the existing AI discovery workflow to evaluate new, outstanding postings for Fit, eligibility and compensation; keep the deterministic application Priority formula from JH-043. Explicitly gate form retrieval on suitability and employer eligibility, without requiring per-listing human approval; use explicit evaluation evidence rather than a legacy status or mere presence in Listings. Preserve manual decisions and verify incremental handoff to retrieval and drafting. Retire replaced discovery/maintenance responsibilities only once their deterministic replacements are validated; coordinate availability responsibility changes under JH-046. | JH-012, JH-030, JH-004 |
 
@@ -46,16 +60,16 @@ Narrow employer research and listing evaluation into distinct responsibilities. 
 | ID | Improvement | Desired outcome / acceptance criteria | Dependencies |
 |---|---|---|---|
 | JH-028 | Discover new employers for approval | Separate employer research from listing evaluation. A scheduled ChatGPT task researches and deduplicates prospective employers two or three times weekly (e.g. M/W/Sat), plus ad hoc, and records candidates for human review without automatically approving them. Verify that existing employer decisions are preserved. | JH-012 |
-| JH-042 | Version-control remaining AI workflow instructions | Extend the validated runtime prompt retrieval pattern to employer research and listing evaluation as their responsibilities stabilize. Keep private runtime configuration and authorization outside Git; verify exact revision reporting and fail-closed retrieval before retiring embedded instructions. Do not migrate the email prompt solely for consistency if Apps Script replacement is imminent. | JH-034–JH-036, JH-028, JH-029 |
+| JH-042 | Version-control remaining AI workflow instructions | Extend the validated runtime prompt retrieval pattern to employer research and listing evaluation as their responsibilities stabilize. Keep private runtime configuration and authorization outside Git; verify exact revision reporting and fail-closed retrieval before retiring embedded instructions. Version email instructions when the D1-backed reconciliation contract stabilizes; avoid work solely for consistency. | JH-034–JH-036, JH-028, JH-029 |
 | JH-016 | Improve candidate context and answer reuse | Retrieve relevant professional experience and previous answers without repeatedly researching or drafting from scratch. Keep private candidate information outside the public repository. | Reassess after JH-027 |
 
 ### 4. Migrate email reconciliation
 
-Lower urgency: the existing AI confirmation workflow is useful and should remain active until a deterministic replacement is verified.
+Retain existing ChatGPT/Gmail access and move validated reconciliation writes to the Worker API. Do not introduce a separate Gmail integration unless actual access or reliability problems warrant it.
 
 | ID | Improvement | Desired outcome / acceptance criteria | Dependencies |
 |---|---|---|---|
-| JH-031 | Migrate unambiguous email reconciliation | Google Apps Script checks relevant confirmations daily and updates only confidently matched existing listings; ambiguous cases remain for review. Validate row transfer and repeat execution across Listings, Applications and Job History, preservation of later statuses and existing dates, and recovery from partial transfers before disabling the replaced AI behavior. | JH-013 |
+| JH-031 | Migrate unambiguous email reconciliation | Scheduled ChatGPT uses existing Gmail access and the authenticated Worker API to update only confidently matched existing listings; ambiguous cases remain for review. Verify idempotent transitions, preservation of later statuses and existing dates, and no duplicate application on repeated confirmations before retiring Sheets writes. | JH-013, automation access feasibility |
 
 Human review, reprioritization, dismissal and application submission remain existing manual operations; no automation ticket is needed for them. Question retrieval and drafting are implemented under JH-004 and JH-026; remaining scheduled-operation checks are tracked separately.
 
@@ -69,7 +83,7 @@ These original tickets are retained for continuity but are not independent deliv
 |---|---|---|
 | JH-025 | Scheduled application question retrieval | Retrieval implementation is complete under JH-004; trigger and unattended baseline confirmed under JH-037/JH-038. Retrieval-to-drafting handoff remains JH-039. |
 | JH-002 | Separate posting and application state | Schema migration complete: Listings implies unapplied intent, Applications holds ongoing submissions, Job History holds terminal records; Listings Status removed. Remaining operational transitions and employer/listing eligibility are tracked under JH-031, JH-012, JH-029 and JH-001. |
-| JH-005 | Workflow coordination | Move deterministic operations into Google Apps Script incrementally; retain scheduled ChatGPT for research, judgment and drafting. Inspect existing automation responsibilities before replacing them; use Sheets as shared state rather than building a workflow engine. |
+| JH-005 | Workflow coordination | Move deterministic operations into Workers incrementally; retain scheduled ChatGPT for research, judgment, drafting and existing Gmail access. Inspect existing automation responsibilities before replacing them; use D1 as target shared state rather than building a workflow engine. |
 | JH-006 | Identity and deduplication | Address demonstrated identity or matching risks within affected workflows. |
 | JH-007 | Manual edit protection | Preserve manual decisions and approved content in each affected workflow. |
 | JH-008 | Retry and partial failure recovery | Handle concrete failure modes within affected workflows; the observed form retrieval retry defect is tracked independently under JH-040. Avoid generic retry infrastructure. |
@@ -91,8 +105,6 @@ Material posting change detection is deferred within JH-001 unless stale researc
 | JH-020 | Feedback-informed discovery | Repeated unsuitable recommendations demonstrate a discovery-quality problem. |
 | JH-021 | Targeted preparation and resume tailoring | A standard resume or existing answer-preparation workflow is insufficient. |
 | JH-022 | Durable asynchronous orchestration | Simple execution demonstrably fails to meet reliability or duration requirements. |
-| JH-023 | Dedicated database | Sheets materially impedes consistency, queryability or state management. |
-| JH-024 | Custom frontend | The existing interface materially limits application throughput. |
 
 Automated application submission and general-purpose agent frameworks remain outside the current scope.
 

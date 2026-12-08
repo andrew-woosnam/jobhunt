@@ -9,9 +9,10 @@
 ## Project constraints
 
 - Prioritize application throughput and reduced manual effort over portfolio value.
-- Retain Google Sheets, Drive and Gmail unless demonstrated limitations justify replacement.
+- Migrate operational state and the user interface from Sheets to Cloudflare D1 and Workers. Retain Drive and Gmail; maintain legacy Sheets consumers until the coordinated cutover. No permanent bidirectional synchronization.
 - Use deterministic logic for orchestration, validation, deduplication and state management; use LLMs where judgment or language processing adds value.
-- Prefer Google Apps Script for deterministic scheduled operations; retain existing ChatGPT tasks for judgment-intensive work. Do not introduce a paid LLM API without explicit authorization.
+- Prefer Cloudflare Workers for new deterministic scheduled operations; reuse proven Apps Script logic where practical. Retain scheduled ChatGPT tasks for judgment-intensive work and existing Gmail access. Prove authenticated automation access before expanding integrations. Do not introduce a paid LLM API without explicit authorization.
+- Treat the committed baseline, reported local work and verified live state separately. Keep runtime prompts operationally correct until their consumers actually switch stores. Preserve manual decisions and question drafts during reconciliation; stop legacy writers before final cutover.
 - Do not implement speculative requirements from unrelated or deferred backlog items.
 - Keep application submissions, withdrawals and ambiguous status changes under human control.
 
