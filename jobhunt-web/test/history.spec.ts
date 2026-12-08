@@ -99,3 +99,51 @@ it('rejects unsafe closure requests and reports missing listings without writes'
   expect((await post(99999, 'close')).status).toBe(404);
   expect(await env.DB.prepare('SELECT closed_at FROM listings WHERE id = 300').first()).toEqual({ closed_at: null });
 });
+
+it('edits application lifecycle independently of availability and preserves application dates', async () => {
+  let previous = 'Interviewing';
+  for (const status of ['Applied', 'Interviewing', 'Offer', 'Accepted', 'Rejected', 'Withdrawn', 'Closed']) {
+    const response = await post(303, 'status', { status, previous_status: previous });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('https://example.com/listings/303');
+    expect(await env.DB.prepare('SELECT applied_on, status FROM applications WHERE listing_id = 303').first())
+      .toEqual({ applied_on: '2026-12-01', status });
+    expect(await env.DB.prepare('SELECT closed_at, closed_on, dismissed_at, dismissed_on FROM listings WHERE id = 303').first())
+      .toEqual({ closed_at: null, closed_on: null, dismissed_at: null, dismissed_on: null });
+    previous = status;
+  }
+  const detail = await (await exports.default.fetch('https://example.com/listings/303')).text();
+  expect(detail).toContain('<option selected>Closed</option>');
+  expect(detail).toContain('name="previous_status" value="Closed"');
+  expect(detail).not.toContain('<strong>Posting closed</strong>');
+  expect((await post(303, 'status', { status: 'Closed', previous_status: 'Closed' })).status).toBe(303);
+  await post(303, 'close');
+  const availability = await env.DB.prepare('SELECT closed_at FROM listings WHERE id = 303').first();
+  expect((await post(303, 'status', { status: 'Offer', previous_status: 'Closed' })).status).toBe(303);
+  expect(await env.DB.prepare('SELECT closed_at FROM listings WHERE id = 303').first()).toEqual(availability);
+});
+
+it('rejects invalid, unsafe, stale and nonexistent application updates without creating applications', async () => {
+  const endpoint = 'https://example.com/listings/303/status';
+  expect((await exports.default.fetch(endpoint)).status).toBe(405);
+  expect((await post(303, 'status', { status: 'Unknown', previous_status: 'Interviewing' })).status).toBe(400);
+  expect((await post(303, 'status', { status: 'Applied' })).status).toBe(400);
+  expect((await post(303, 'status', { status: 'Rejected', previous_status: 'Applied' })).status).toBe(409);
+  expect((await post(303, 'status', {}, 'https://other.example')).status).toBe(403);
+  expect((await exports.default.fetch(endpoint, { method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(415);
+  for (const id of [300, 99999]) {
+    expect((await post(id, 'status', { status: 'Applied', previous_status: 'Interviewing' })).status).toBe(404);
+  }
+  expect(await env.DB.prepare('SELECT status FROM applications WHERE listing_id = 303').first()).toEqual({ status: 'Interviewing' });
+  expect(await env.DB.prepare('SELECT * FROM applications WHERE listing_id = 300').first()).toBeNull();
+});
+
+it('preserves and escapes historical custom status until an explicit supported replacement', async () => {
+  await env.DB.prepare('UPDATE applications SET status = ? WHERE listing_id = 303').bind('<b>Legacy status</b>').run();
+  const detail = await (await exports.default.fetch('https://example.com/listings/303')).text();
+  expect(detail).toContain('<option selected>&lt;b&gt;Legacy status&lt;/b&gt;</option>');
+  expect(detail).not.toContain('<option selected><b>');
+  expect((await post(303, 'status', { status: 'Interviewing', previous_status: '<b>Legacy status</b>' })).status).toBe(303);
+  // A stale browser form cannot overwrite the newer explicit decision.
+  expect((await post(303, 'status', { status: 'Rejected', previous_status: '<b>Legacy status</b>' })).status).toBe(409);
+});

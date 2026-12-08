@@ -78,10 +78,18 @@ function listPage(rows: Listing[], history: boolean, coverage = new Map<number,C
     ${rows.length ? `<table><thead><tr>${headers.map(h => '<th scope="col">' + h + '</th>').join("")}</tr></thead><tbody>${items.join("")}</tbody></table>` : ""}`);
 }
 
+const applicationStatuses = ["Applied", "Interviewing", "Offer", "Accepted", "Rejected", "Withdrawn", "Closed"];
+
 function applicationControl(listing: Listing) {
   if (listing.status) {
     return `<p>Application status: <strong>${escapeHtml(listing.status)}</strong></p>
-      <p>Applied on: ${escapeHtml(listing.applied_on || "Unknown")}</p>`;
+      <p>Applied on: ${escapeHtml(listing.applied_on || "Unknown")}</p>
+      <form method="post" action="/listings/${listing.id}/status">
+        <input type="hidden" name="previous_status" value="${escapeHtml(listing.status)}">
+        <label>Application status <select name="status">${[...new Set([...applicationStatuses, listing.status])].map(status =>
+          `<option${status === listing.status ? " selected" : ""}>${escapeHtml(status)}</option>`).join("")}</select></label>
+        <button type="submit">Save status</button>
+      </form>`;
   }
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit"
@@ -106,6 +114,19 @@ async function updateListing(request: Request, db: D1Database, id: string, actio
       SET closed_at = CASE WHEN closed_on IS NULL THEN coalesce(closed_at, ?) ELSE closed_at END
       WHERE id = ? RETURNING id`).bind(new Date().toISOString(), id).first();
     return changed ? Response.redirect(detailUrl, 303) : new Response("Listing not found", { status: 404 });
+  }
+  if (action === "status") {
+    const status = form.get("status");
+    const previous = form.get("previous_status");
+    if (typeof status !== "string" || !applicationStatuses.includes(status) || typeof previous !== "string" || !previous.trim()) {
+      return new Response("Invalid application status", { status: 400 });
+    }
+    const changed = await db.prepare(`UPDATE applications SET status = ?
+      WHERE listing_id = ? AND status = ? RETURNING listing_id`).bind(status, id, previous).first();
+    if (changed) return Response.redirect(detailUrl, 303);
+    const exists = await db.prepare("SELECT listing_id FROM applications WHERE listing_id = ?").bind(id).first();
+    return exists ? new Response("Application changed; reload before updating its status", { status: 409 })
+      : new Response("Application not found", { status: 404 });
   }
   const date = form.get("applied_on");
   const parsed = new Date(date + "T00:00:00Z");
@@ -157,7 +178,7 @@ const listingTables = "FROM listings l JOIN companies c ON c.id = l.company_id";
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    const action = /^\/listings\/([1-9]\d*)\/(apply|close)$/.exec(path);
+    const action = /^\/listings\/([1-9]\d*)\/(apply|close|status)$/.exec(path);
     if (action) {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
       return updateListing(request, env.DB, action[1], action[2]);

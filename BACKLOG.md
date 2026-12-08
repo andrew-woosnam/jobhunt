@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-058 - Support manual application status updates
+
+**Completed:** 2026-12-08 (synthetic local verification). Explicit validated lifecycle dropdown updates only an existing application, preserves application date/availability and rejects stale forms. Tests cover every supported value, historical custom statuses/escaping, repeated same-state updates, stale decisions, nonexistent applications and unsafe requests. Depends on JH-057. Automated status reconciliation and live integration remain separate.
+
 ### JH-057 - Support posting closure and History
 
 **Completed:** 2026-12-08 (synthetic local verification). Human-confirmed idempotent posting closure preserves application state; History includes every applied, closed or dismissed listing, with separate lifecycle and availability labels. Route/navigation are /history; /applications redirects. Migration 0007 preserves date-only historical evidence in companion columns and consumers recognize both precisions. Tests verify queue/history membership, repeat closure, late application recording, unchanged lifecycle/date, request rejection, temporal upgrades, foreign keys and SQLite integrity. Depends on JH-052/JH-056. Remote migration, deployment and browser interaction remain unverified.
