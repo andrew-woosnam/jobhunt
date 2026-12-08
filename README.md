@@ -79,19 +79,21 @@ flowchart TD
 
 ### Cloudflare prototype (JH-047 / JH-048)
 
-`jobhunt-web/` contains an experimental TypeScript Cloudflare Worker with Wrangler, generated runtime types and Vitest tooling. This prototype does not replace the operational Sheets/Apps Script system. Database migration, live integration and deployment are not verified or authorized by source development.
+`jobhunt-web/` contains an experimental TypeScript Cloudflare Worker with Wrangler, generated runtime types and Vitest tooling. This prototype does not replace the operational Sheets/Apps Script system. Synthetic migration and integrity checks are verified locally; source development does not authorize remote migration, live integration or deployment. The private operational backfill is reported complete by the user; this session did not inspect or modify remote D1. See JOURNAL.md for verification provenance.
 
-The initial D1 migration defines companies, listings, applications and application questions. `/api/listings` returns listing IDs, company names, titles, apply URLs and effective fit (manual override before assessed fit), excluding closed, dismissed and applied listings. The Worker renders `/`, `/history` and listing details with shared navigation and `public/app.css`. The queue includes draft coverage; migration `0002_draft_coverage.sql` adds retrieved field counts and question dispositions. Coverage is Unknown until counts match and all questions have a draft or disposition; otherwise it counts drafts against questions with drafts or Needs Input, or shows No drafts needed. Apply all committed migrations to an isolated local database before testing manually. Paths without a matching asset or route return 404. Authentication and Sheets synchronization are not implemented.
+The initial D1 migration defines companies, listings, applications and application questions. `/api/listings` returns listing IDs, company names, titles, apply URLs and effective fit (manual override before assessed fit), excluding closed, dismissed and applied listings. The Worker renders `/`, `/history` and listing details with shared navigation and `public/app.css`. The queue includes draft coverage; migration `0002_draft_coverage.sql` adds retrieved field counts and question dispositions. Coverage is Unknown unless the authoritative form status is Retrieved, its field count matches saved questions and every question has a draft or disposition; otherwise it counts drafts against questions with drafts or Needs Input, or shows No drafts needed. Apply all committed migrations to an isolated local database before testing manually. Paths without a matching asset or route return 404. Authentication and Sheets synchronization are not implemented.
 
 Migration `0003_company_metadata.sql` adds employer descriptions and nullable approval (unknown, excluded or approved). It does not infer approval from existing records or introduce an eligibility consumer.
 
 Migration `0004_listing_metadata.sql` adds nullable nonnegative salary bounds and `last_checked_at` (ISO 8601 UTC TEXT). Filtering and availability automation are not introduced by this schema change.
 
-Migrations `0005_application_forms.sql` and `0006_question_metadata.sql` store retrieval outcomes and question type, required flag, instructions and options (JSON-encoded array TEXT when known). `application_forms.field_count` is authoritative; `listings.retrieved_field_count` is deprecated and remains a temporary coverage consumer until JH-059. Retrieval, question import and automation integration are separate work.
+Migrations `0005_application_forms.sql` and `0006_question_metadata.sql` store retrieval outcomes and question type, required flag, instructions and options (JSON-encoded array TEXT when known). `application_forms.field_count` is authoritative; migration `0008_authoritative_field_count.sql` removes the deprecated `listings.retrieved_field_count` and queue coverage reads only the form record. Retrieval, question import and automation integration are separate work.
 
 All temporal storage uses ISO 8601 TEXT: `_on` is a calendar date and `_at` a UTC timestamp. Historical date-only evidence must retain date precision. Do not invent source precision; new timestamp writes use UTC with `Z`. Existing applied migration filenames and SQL are retained.
 
 Migration `0007_temporal_precision.sql` moves historical date-only closure, dismissal and check evidence to companion `_on` columns; existing UTC timestamps and application dates are preserved verbatim. Both date and timestamp availability evidence exclude listings from the queue.
+
+Migration 0008 transfers known legacy counts into missing form records as Retrieved without inventing retrieval dates. Existing form records, including failure outcomes, are preserved. Conflicting legacy and authoritative counts abort that migration atomically; reconcile the deprecated evidence explicitly and retry, keeping the authoritative form unchanged unless separately corrected from source evidence. Missing legacy counts do not create forms. The API response shape is unchanged.
 
 From `jobhunt-web/` using Node.js 24 or newer, run `npm ci`, `npm run cf-typegen`, `npx tsc --noEmit` and `npm test -- --run`. The test command runs synthetic in-memory SQLite upgrade/integrity checks followed by the complete Worker suite. `npm run dev` starts development; the current `DB` binding has `remote: true`, so development can access the configured remote D1 database. Use an isolated database or disable remote bindings before experiments with private data. Tests explicitly disable remote bindings. Deployment and remote migrations require separate authorization.
 
@@ -104,6 +106,24 @@ Listing details include a human-confirmed Mark applied form, defaulting the appl
 History represents all listings outside the active queue: applied, closed or dismissed, including listings never applied to. Navigation and detail back-links use `/history`; `/applications` redirects there for existing bookmarks. Application status and posting/queue state appear separately. History sorts by application date when available, otherwise recorded closure/dismissal date or timestamp, descending, then listing ID descending. This orders recorded evidence without fabricating date precision. A human-confirmed Mark closed action records the first UTC closure timestamp and preserves any historical closure date; it neither creates nor changes an application. Human-confirmed application bookkeeping remains available on historical listings for late recording.
 
 Existing applications expose an explicit status form for Applied, Interviewing, Offer, Accepted, Rejected, Withdrawn or Closed. These are application lifecycle values, independent of posting closure. Historical custom statuses remain visible and escaped until deliberately replaced. Updates preserve the original application date and availability fields; stale forms return 409 instead of overwriting a newer decision. Status updates never create an application.
+
+For a later authorized rollout, use a maintenance window: migration 0008 removes storage used by the old Worker, so apply migrations and deploy the new Worker together while traffic and writers are paused. Review authentication/access before exposing the mutation routes. Keep backups and operational query output outside this public repository. Applied migrations are tracked by name; never rename or edit them. A failed migration rolls back its own changes; earlier successful migrations remain applied. An old Worker rollback alone is incompatible after column removal.
+
+From `jobhunt-web/`, these PowerShell commands are provided for the operator; they were not executed remotely in this session:
+
+```powershell
+npx.cmd wrangler d1 migrations list jobhunt --remote
+$backupFile = Join-Path $env:TEMP ("jobhunt-before-migrations-" + [guid]::NewGuid().ToString() + ".sql")
+npx.cmd wrangler d1 export jobhunt --remote --output $backupFile
+# If migrations 0002 and 0005 are already applied, run this preflight before 0008:
+npx.cmd wrangler d1 execute jobhunt --remote --file sql/preflight-field-count.sql
+# Proceed only after resolving conflicts and reviewing the backup:
+npx.cmd wrangler d1 migrations apply jobhunt --remote
+npx.cmd wrangler d1 execute jobhunt --remote --file sql/verify-integrity.sql
+npm.cmd run deploy
+```
+
+The preflight expects zero conflicting counts; if 0005 has not been applied, no authoritative form records exist yet and the migration performs the transfer itself. After migration, verify no foreign-key violations, duplicate identities, orphan forms or legacy count column. The report also counts mismatched form/question totals as retrieval/import work; coverage remains Unknown for those records. Compare private source-to-target counts and content against the private backfill report separately, then check `/`, `/history`, the `/applications` redirect and representative details. Do not alter application status to resolve retrieval or availability discrepancies. Test migration behavior locally with `npm test -- --run`; it uses synthetic isolated databases and disables remote bindings.
 
 Apps Script source and its manifest live in [`apps-script/`](apps-script/). Google hosts and executes the script; the repository is the source of truth. Use Google's [clasp CLI](https://developers.google.com/apps-script/guides/clasp) to synchronize local source with an existing Apps Script project.
 

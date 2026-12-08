@@ -68,3 +68,33 @@ test('temporal upgrade preserves date-only precision, exact UTC timestamps and u
     checkIntegrity(db);
   } finally { db.close(); }
 });
+
+test('field-count upgrade preserves legacy evidence and aborts on authoritative conflicts', () => {
+  const db = database();
+  try {
+    apply(db, migrations.filter(name => name < '0008'));
+    db.exec(`
+      INSERT INTO companies(id, name) VALUES (1, 'Synthetic Company');
+      INSERT INTO listings(id, company_id, title, apply_url, retrieved_field_count)
+      VALUES (1, 1, 'Legacy evidence', 'https://example.com/1', 0),
+        (2, 1, 'Conflict', 'https://example.com/2', 2),
+        (3, 1, 'Unknown', 'https://example.com/3', NULL);
+      INSERT INTO application_forms(listing_id, status, field_count, checked_on)
+      VALUES (2, 'Failed', NULL, '2026-12-01');
+    `);
+    const upgrade = migrations.filter(name => name.startsWith('0008'));
+    assert.throws(() => apply(db, upgrade), /CHECK constraint/);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM application_forms').get().n, 1);
+    assert.ok(db.prepare('PRAGMA table_info(listings)').all().some(column => column.name === 'retrieved_field_count'));
+    // Explicitly retire only the conflicting legacy evidence, preserving the authoritative failure.
+    db.exec('UPDATE listings SET retrieved_field_count = NULL WHERE id = 2');
+    apply(db, upgrade);
+    assert.equal(db.prepare('SELECT status FROM application_forms WHERE listing_id=1').get().status, 'Retrieved');
+    assert.equal(db.prepare('SELECT field_count FROM application_forms WHERE listing_id=1').get().field_count, 0);
+    assert.deepEqual({ ...db.prepare('SELECT status, field_count, checked_on FROM application_forms WHERE listing_id=2').get() },
+      { status: 'Failed', field_count: null, checked_on: '2026-12-01' });
+    assert.equal(db.prepare('SELECT count(*) AS n FROM application_forms WHERE listing_id=3').get().n, 0);
+    assert.equal(db.prepare('PRAGMA table_info(listings)').all().some(column => column.name === 'retrieved_field_count'), false);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});

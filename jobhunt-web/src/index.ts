@@ -1,6 +1,7 @@
 interface Listing {
   id: number;
-  retrieved_field_count: number | null;
+  field_count: number | null;
+  retrieval_status: string | null;
   status: string | null;
   closed_at: string | null;
   closed_on: string | null;
@@ -45,7 +46,7 @@ function questionsSection(questions: Question[]) {
 type Coverage = {listing_id: number; ready: number; disposition: string | null};
 
 function draftCell(row: Listing, fields: Coverage[]) {
-  const known = row.retrieved_field_count === fields.length && fields.every(f => f.ready || f.disposition);
+  const known = row.retrieval_status === "Retrieved" && row.field_count === fields.length && fields.every(f => f.ready || f.disposition);
   const writing = fields.filter(f => f.ready || f.disposition === "Needs Input");
   const ready = writing.filter(f => f.ready).length;
   const label = !known ? "Unknown" : writing.length ? `${ready}/${writing.length}` : "No drafts needed";
@@ -194,7 +195,8 @@ export default {
     }
     if (path === "/" || path === "/api/listings") {
       const { results } = await env.DB.prepare(`
-        ${listingFields}${path === "/" ? ", l.retrieved_field_count" : ""} ${listingTables}
+        ${listingFields}${path === "/" ? ", f.field_count, f.status AS retrieval_status" : ""} ${listingTables}
+        ${path === "/" ? "LEFT JOIN application_forms f ON f.listing_id = l.id" : ""}
         WHERE l.closed_at IS NULL AND l.closed_on IS NULL AND l.dismissed_at IS NULL AND l.dismissed_on IS NULL
           AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id = l.id)
         ORDER BY CASE fit WHEN 'Strong' THEN 1 WHEN 'Good' THEN 2 WHEN 'Stretch' THEN 3 ELSE 4 END,

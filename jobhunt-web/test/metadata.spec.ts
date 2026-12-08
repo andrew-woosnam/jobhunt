@@ -77,3 +77,13 @@ it("stores form outcomes and question metadata without overwriting drafts or inv
     ]);
   }
 });
+
+it('runs the operator integrity queries through the D1 binding', async () => {
+  const queries = (env as Env & { TEST_INTEGRITY_QUERIES: string[] }).TEST_INTEGRITY_QUERIES;
+  const results = await env.DB.batch(queries.map(query => env.DB.prepare(query)));
+  expect(results.map(result => result.results)).toEqual([
+    [], [{ duplicate_application_identities: 0 }], [{ duplicate_question_identities: 0 }],
+    [{ orphan_form_records: 0 }], [], [{ name: 'field_count' }],
+    [{ retrieved_forms_with_missing_or_mismatched_fields: 0 }],
+  ]);
+});

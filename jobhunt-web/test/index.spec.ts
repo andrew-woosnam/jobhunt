@@ -119,7 +119,7 @@ describe("listings API", () => {
       const queuePage = () => exports.default.fetch('https://example.com/');
       expect(await (await queuePage()).text()).toContain('<span>Unknown</span>');
       await env.DB.batch([
-        env.DB.prepare('UPDATE listings SET retrieved_field_count = 2 WHERE id = 1'),
+        env.DB.prepare("INSERT INTO application_forms (listing_id, status, field_count) VALUES (1, 'Retrieved', 2)"),
         env.DB.prepare("UPDATE application_questions SET disposition = 'Needs Input' WHERE field_id = 'second'"),
       ]);
       const covered = await (await queuePage()).text();
@@ -135,6 +135,7 @@ describe("listings API", () => {
     } finally {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM application_questions"),
+        env.DB.prepare("DELETE FROM application_forms"),
         env.DB.prepare("DELETE FROM listings"),
         env.DB.prepare("DELETE FROM companies"),
       ]);

@@ -16,7 +16,7 @@
 - Keep application submissions, withdrawals and ambiguous status changes under human control.
 - In the Cloudflare prototype, History contains every listing outside the active queue. Posting closure/dismissal and application lifecycle are independent; never infer an application outcome from posting availability.
 - Store temporal values as ISO 8601 TEXT: `_on` for calendar dates (`YYYY-MM-DD`), `_at` for UTC timestamps (`...Z`). Preserve historical precision using companion date columns; never invent midnight or a timezone for date-only evidence.
-- `application_forms.field_count` is the authoritative retrieved field count. `listings.retrieved_field_count` is deprecated pending JH-059; new integrations must write form records. Missing/failed/inconsistent retrieval evidence must not imply complete coverage.
+- `application_forms.field_count` is the authoritative retrieved field count. JH-059 removes the deprecated listing count; integrations must write form records. Missing/failed/inconsistent retrieval evidence must not imply complete coverage. Migration 0008 must abort on conflicting legacy counts rather than overwrite authoritative records or discard evidence.
 
 ## Safety
 
