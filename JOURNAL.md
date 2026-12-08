@@ -264,3 +264,10 @@ Invalidate retrieval evidence before network work, then atomically upsert questi
 Use feature-specific persisted attempt counts and due times: three total attempts, 15-minute then one-hour spacing for transport failures and HTTP 408/425/429/5xx. Unknown legacy failures and malformed, terminal, unsupported or inconsistent evidence require review rather than inferred retryability. Conditional claims consume attempts before network work, and tokens fence stale question/status writes after interrupted recovery. An interrupted final attempt is exhausted, preventing unbounded work. Preserve all question identities, drafts, dispositions and human decisions. A read-only SQL report exposes causes, due times and review actions; no reset endpoint, schedule or rollout is added.
 
 Synthetic local verification: 82 Worker tests and three SQLite migration/integrity checks pass; source/test TypeScript checks pass. Operational execution, production CPU measurement and remote migration remain unverified. No deployment or production schedule change was performed.
+
+
+## 2026-12-08 - JH-025/JH-040 correctness follow-up
+
+Imported null question instructions/options represent absent optional content, not incomplete retrieval evidence; missing type/required evidence or inconsistent counts still trigger repair. Successful retrieval now concludes the retry cycle by resetting its count. Later repairs start fresh even for earlier successful records retaining three attempts. Imported unknown-cause failures remain excluded for review, without reclassification or loss of evidence.
+
+Claims recheck current queue membership and URL and clear superseded checked_on evidence when writing checked_at. Token-guarded finalization returns only outcomes actually persisted, including stale success/failure execution tests. Synthetic verification passes 95 Worker tests, three SQLite migration checks and source/test TypeScript checks; drafts, dispositions and identities remain preserved. Employer/suitability gating (JH-012/JH-029) and production scheduling (JH-067) remain separate. No remote D1, scheduling or deployment changes were performed.

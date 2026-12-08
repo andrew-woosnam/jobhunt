@@ -8,7 +8,7 @@ const retryEligible = `(f.status='Failed' AND f.retry_state='Pending' AND f.atte
 const incomplete = `(f.listing_id IS NULL OR (f.status = 'Retrieved' AND (
   f.field_count IS NULL OR f.field_count != (SELECT count(*) FROM application_questions q WHERE q.listing_id=l.id)
   OR EXISTS (SELECT 1 FROM application_questions q WHERE q.listing_id=l.id
-    AND (q.type IS NULL OR q.required IS NULL OR q.instructions IS NULL OR q.options IS NULL)))))`;
+    AND (q.type IS NULL OR q.required IS NULL)))))`;
 
 export interface RetrievalBatchOptions {
   limit?: number;
@@ -40,19 +40,22 @@ export async function retrieveOutstandingForms(db: D1Database, options: Retrieva
     const token = crypto.randomUUID();
     const leaseUntil = new Date(Date.parse(checkedAt) + 15 * 60_000).toISOString();
     const claim = await db.prepare(`INSERT INTO application_forms(listing_id,status,checked_at,field_count,error,attempt_count,retry_state,next_retry_at,attempt_token)
-      VALUES (?,'Failed',?,NULL,'Retrieval interrupted; retry after lease',1,'Pending',?,?)
-      ON CONFLICT(listing_id) DO UPDATE SET status='Failed',checked_at=excluded.checked_at,field_count=NULL,
-        error=excluded.error,attempt_count=application_forms.attempt_count+1,
-        retry_state=CASE WHEN application_forms.attempt_count+1 >= 3 THEN 'Exhausted' ELSE 'Pending' END,
-        next_retry_at=CASE WHEN application_forms.attempt_count+1 >= 3 THEN NULL WHEN application_forms.attempt_count=1 THEN strftime('%Y-%m-%dT%H:%M:%fZ',excluded.checked_at,'+60 minutes') ELSE excluded.next_retry_at END,attempt_token=excluded.attempt_token
-      WHERE application_forms.attempt_count < 3 AND (
+      SELECT ?,'Failed',?,NULL,'Retrieval interrupted; retry after lease',1,'Pending',?,?
+      FROM listings l WHERE l.id=? AND l.apply_url=?
+        AND l.closed_at IS NULL AND l.closed_on IS NULL AND l.dismissed_at IS NULL AND l.dismissed_on IS NULL
+        AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id=l.id)
+      ON CONFLICT(listing_id) DO UPDATE SET status='Failed',checked_at=excluded.checked_at,checked_on=NULL,field_count=NULL,
+        error=excluded.error,attempt_count=CASE WHEN application_forms.status='Retrieved' THEN 1 ELSE application_forms.attempt_count+1 END,
+        retry_state=CASE WHEN application_forms.status!='Retrieved' AND application_forms.attempt_count+1 >= 3 THEN 'Exhausted' ELSE 'Pending' END,
+        next_retry_at=CASE WHEN application_forms.status!='Retrieved' AND application_forms.attempt_count+1 >= 3 THEN NULL WHEN application_forms.status!='Retrieved' AND application_forms.attempt_count=1 THEN strftime('%Y-%m-%dT%H:%M:%fZ',excluded.checked_at,'+60 minutes') ELSE excluded.next_retry_at END,attempt_token=excluded.attempt_token
+      WHERE (
         (application_forms.status='Retrieved' AND (
           application_forms.field_count IS NULL OR application_forms.field_count != (SELECT count(*) FROM application_questions WHERE listing_id=application_forms.listing_id)
-          OR EXISTS (SELECT 1 FROM application_questions WHERE listing_id=application_forms.listing_id AND (type IS NULL OR required IS NULL OR instructions IS NULL OR options IS NULL)))) OR
-        (application_forms.status='Failed' AND application_forms.retry_state='Pending' AND application_forms.next_retry_at <= ?))`)
-      .bind(listing.id, checkedAt, leaseUntil, token, checkedAt).run();
-    if (!claim.meta.changes) continue;
-    const attempt = (await db.prepare('SELECT attempt_count FROM application_forms WHERE listing_id=?').bind(listing.id).first<{attempt_count:number}>())!.attempt_count;
+          OR EXISTS (SELECT 1 FROM application_questions WHERE listing_id=application_forms.listing_id AND (type IS NULL OR required IS NULL)))) OR
+        (application_forms.status='Failed' AND application_forms.attempt_count < 3 AND application_forms.retry_state='Pending' AND application_forms.next_retry_at <= ?)) RETURNING attempt_count`)
+      .bind(listing.id, checkedAt, leaseUntil, token, listing.id, listing.apply_url, checkedAt).first<{attempt_count:number}>();
+    if (!claim) continue;
+    const attempt = claim.attempt_count;
     let transient = false;
     try {
       // Bound wall time and body bytes, including when a fixture request is supplied.
@@ -81,13 +84,13 @@ export async function retrieveOutstandingForms(db: D1Database, options: Retrieva
       };
       const questions = await retrieveForm(listing.apply_url, request);
       if (questions === null) {
-        await db.prepare("UPDATE application_forms SET status='Unsupported ATS',error=NULL,retry_state=NULL,next_retry_at=NULL,attempt_token=NULL WHERE listing_id=? AND attempt_token=?").bind(listing.id, token).run();
-        results.push({ listingId: listing.id, status: 'Unsupported ATS' });
+        const saved = await db.prepare("UPDATE application_forms SET status='Unsupported ATS',error=NULL,retry_state=NULL,next_retry_at=NULL,attempt_token=NULL WHERE listing_id=? AND attempt_token=?").bind(listing.id, token).run();
+        if (saved.meta.changes) results.push({ listingId: listing.id, status: 'Unsupported ATS' });
         continue;
       }
       if (questions.length > MAX_QUESTIONS) throw new Error('Form exceeds question limit');
       const json = JSON.stringify(questions);
-      await db.batch([
+      const saved = await db.batch<{status: RetrievalResult['status']}>([
         db.prepare(`INSERT INTO application_questions(listing_id,field_id,position,question,type,required,instructions,options)
           SELECT ?,json_extract(value,'$.id'),CAST(key AS INTEGER),json_extract(value,'$.title'),
             json_extract(value,'$.type'),json_extract(value,'$.required'),json_extract(value,'$.description'),json_extract(value,'$.options')
@@ -100,20 +103,21 @@ export async function retrieveOutstandingForms(db: D1Database, options: Retrieva
           status=CASE WHEN (SELECT count(*) FROM application_questions WHERE listing_id=?)=? THEN 'Retrieved' ELSE 'Failed' END,
           field_count=?,error=CASE WHEN (SELECT count(*) FROM application_questions WHERE listing_id=?)=? THEN NULL ELSE 'Stored question identities differ; review required' END
            ,retry_state=CASE WHEN (SELECT count(*) FROM application_questions WHERE listing_id=?)=? THEN NULL ELSE 'Review' END,
+          attempt_count=CASE WHEN (SELECT count(*) FROM application_questions WHERE listing_id=?)=? THEN 0 ELSE attempt_count END,
           next_retry_at=NULL,attempt_token=NULL
-          WHERE listing_id=? AND attempt_token=?`).bind(listing.id, questions.length, questions.length, listing.id, questions.length, listing.id, questions.length, listing.id, token),
+          WHERE listing_id=? AND attempt_token=? RETURNING status`).bind(listing.id, questions.length, questions.length, listing.id, questions.length, listing.id, questions.length, listing.id, questions.length, listing.id, token),
       ]);
-      const form = await db.prepare('SELECT status FROM application_forms WHERE listing_id=?').bind(listing.id).first<{status: RetrievalResult['status']}>();
-      results.push({ listingId: listing.id, status: form!.status });
+      const form = saved[1].results[0];
+      if (form) results.push({ listingId: listing.id, status: form.status });
     } catch (error) {
       // Only known transport/HTTP failures retry. Schema, limits and persistence need review.
       if (error instanceof FormHttpError) transient = [408,425,429].includes(error.status) || error.status >= 500;
       const state = transient ? (attempt >= 3 ? 'Exhausted' : 'Pending') : 'Review';
       const next = state === 'Pending' ? new Date(Date.parse(checkedAt) + (attempt === 1 ? 15 : 60) * 60_000).toISOString() : null;
       const reason = transient ? 'Transient transport/HTTP failure' : 'Invalid form, terminal HTTP or persistence failure';
-      await db.prepare("UPDATE application_forms SET status='Failed',field_count=NULL,error=?,retry_state=?,next_retry_at=?,attempt_token=NULL WHERE listing_id=? AND attempt_token=?")
+      const saved = await db.prepare("UPDATE application_forms SET status='Failed',field_count=NULL,error=?,retry_state=?,next_retry_at=?,attempt_token=NULL WHERE listing_id=? AND attempt_token=?")
         .bind(reason, state, next, listing.id, token).run();
-      results.push({ listingId: listing.id, status: 'Failed' });
+      if (saved.meta.changes) results.push({ listingId: listing.id, status: 'Failed' });
     }
   }
   return results;

@@ -98,7 +98,7 @@ it.each([408,425,429,500,503])('retries transient HTTP %s with spacing and recov
   expect(await form()).toMatchObject({attempt_count:1,retry_state:'Pending',next_retry_at:'2026-12-08T20:15:00.000Z'});
   expect(await retrieveOutstandingForms(env.DB,{now:at(14),request})).toEqual([]);
   expect(await retrieveOutstandingForms(env.DB,{now:at(15),request})).toEqual([{listingId:800,status:'Retrieved'}]);
-  expect(await form()).toMatchObject({attempt_count:2,retry_state:null,next_retry_at:null});
+  expect(await form()).toMatchObject({attempt_count:0,retry_state:null,next_retry_at:null});
   expect((await questions()).results.find(q=>q.field_id==='why')).toMatchObject({draft_answer:'Keep',disposition:'Needs Input'});
   expect(await retrieveOutstandingForms(env.DB,{now:at(100),request})).toEqual([]);
 });
@@ -120,18 +120,18 @@ it('does not retry malformed evidence', async () => {
   expect(await form()).toMatchObject({retry_state:'Review'});
   expect(await retrieveOutstandingForms(env.DB,{now:at(100),request})).toEqual([]);
 });
-it('recovers an interrupted attempt and fences its stale writer', async () => {
+it.each(['success','failure'])('recovers an interrupted attempt and fences its stale %s outcome', async outcome => {
   let release!: () => void;
   let started!: () => void;
   const ready = new Promise<void>(resolve=>{started=resolve;});
   const gate = new Promise<void>(resolve=>{release=resolve;});
-  const old = retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>{started();await gate;return Response.json({questions:[]});}});
+  const old = retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>{started();await gate;if(outcome==='failure') throw Error('stale');return Response.json({questions:[]});}});
   await ready;
   expect(await retrieveOutstandingForms(env.DB,{now:at(1),request})).toEqual([]);
   await retrieveOutstandingForms(env.DB,{now:at(15),request});
   release();
-  await old;
-  expect(await form()).toMatchObject({status:'Retrieved',field_count:2,attempt_count:2});
+  expect(await old).toEqual([]);
+  expect(await form()).toMatchObject({status:'Retrieved',field_count:2,attempt_count:0});
   expect((await questions()).results).toHaveLength(2);
 });
 
@@ -144,4 +144,72 @@ it('bounds interrupted final attempts and preserves eligibility decisions', asyn
   await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>new Response('',{status:503})});
   expect(await form()).toMatchObject({attempt_count:3,retry_state:'Exhausted',next_retry_at:null});
   expect(await env.DB.prepare('SELECT fit_override,notes FROM listings WHERE id=800').first()).toEqual({fit_override:'Stretch',notes:'Human decision'});
+});
+
+it('accepts imported null optional content without fetching or changing evidence', async () => {
+  await env.DB.prepare("INSERT INTO application_questions(listing_id,field_id,position,question,type,required,draft_answer,disposition) VALUES (800,'why',0,'why','input_text',0,'Keep','Needs Input')").run();
+  await env.DB.prepare("INSERT INTO application_forms(listing_id,status,field_count,checked_on) VALUES (800,'Retrieved',1,'2026-11-24')").run();
+  const before = await form();
+  const saved = (await questions()).results;
+  expect(await retrieveOutstandingForms(env.DB,{request:async()=>{throw Error('must not fetch');}})).toEqual([]);
+  expect(await form()).toEqual(before);
+  expect((await questions()).results).toEqual(saved);
+});
+it.each(['type','required'])('repairs missing %s evidence and clears historical check date', async column => {
+  await run();
+  await env.DB.prepare(`UPDATE application_questions SET ${column}=NULL WHERE listing_id=800`).run();
+  await env.DB.prepare("UPDATE application_forms SET checked_at=NULL,checked_on='2026-11-24',attempt_count=3 WHERE listing_id=800").run();
+  expect(await retrieveOutstandingForms(env.DB,{now:at(0),request:async()=>{
+    expect(await form()).toMatchObject({checked_on:null,checked_at:'2026-12-08T20:00:00.000Z',attempt_count:1});
+    return request();
+  }})).toEqual([{listingId:800,status:'Retrieved'}]);
+  expect(await form()).toMatchObject({checked_on:null,attempt_count:0});
+});
+it('starts a fresh retry budget for each subsequent repair cycle', async () => {
+  for (let cycle=0;cycle<4;cycle++) {
+    if(cycle) await env.DB.prepare('UPDATE application_forms SET field_count=NULL WHERE listing_id=800').run();
+    const minute=cycle*100;
+    await retrieveOutstandingForms(env.DB,{now:at(minute),request:async()=>new Response('',{status:503})});
+    expect(await form()).toMatchObject({attempt_count:1,retry_state:'Pending'});
+    expect(await retrieveOutstandingForms(env.DB,{now:at(minute+15),request})).toEqual([{listingId:800,status:'Retrieved'}]);
+    expect(await form()).toMatchObject({attempt_count:0,retry_state:null,next_retry_at:null});
+  }
+});
+it.each(['closed_at','closed_on','dismissed_at','dismissed_on','applied','url'])('rechecks %s at claim after selection', async change => {
+  await env.DB.prepare("INSERT INTO listings(id,company_id,title,apply_url,assessed_fit) VALUES (801,800,'First','https://boards.greenhouse.io/synthetic/jobs/801','Strong')").run();
+  try {
+    let calls=0;
+    const result=await retrieveOutstandingForms(env.DB,{limit:2,request:async()=>{
+      calls++;
+      if(change==='applied') await env.DB.prepare("INSERT INTO applications(listing_id,status) VALUES (800,'Applied')").run();
+      else if(change==='url') await env.DB.prepare("UPDATE listings SET apply_url='https://example.com/changed' WHERE id=800").run();
+      else await env.DB.prepare(`UPDATE listings SET ${change}=? WHERE id=800`).bind(change.endsWith('_on')?'2026-12-08':'2026-12-08T20:00:00Z').run();
+      return request();
+    }});
+    expect(result).toEqual([{listingId:801,status:'Retrieved'}]);
+    expect(calls).toBe(1);
+    expect(await form()).toBeNull();
+  } finally {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM application_questions WHERE listing_id=801'),
+      env.DB.prepare('DELETE FROM application_forms WHERE listing_id=801'),
+      env.DB.prepare('DELETE FROM listings WHERE id=801'),
+    ]);
+  }
+});
+
+it('does not report an unsupported outcome when its claim has been fenced', async () => {
+  await env.DB.prepare("UPDATE listings SET apply_url='https://example.com/unsupported' WHERE id=800").run();
+  await env.DB.exec("CREATE TRIGGER synthetic_failure AFTER INSERT ON application_forms WHEN NEW.listing_id=800 BEGIN UPDATE application_forms SET attempt_token='newer' WHERE listing_id=800; END");
+  expect(await run()).toEqual([]);
+  expect(await form()).toMatchObject({status:'Failed',attempt_token:'newer'});
+});
+it('preserves imported unknown-cause failures and question evidence for explicit review', async () => {
+  await env.DB.prepare("INSERT INTO application_forms(listing_id,status,error,checked_on) VALUES (800,'Failed','Imported failure','2026-11-24')").run();
+  await env.DB.prepare("INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer,disposition) VALUES (800,'why',0,'why','Keep','Needs Input')").run();
+  const before=await form();
+  const saved=(await questions()).results;
+  expect(await retrieveOutstandingForms(env.DB,{now:at(1000),request})).toEqual([]);
+  expect(await form()).toEqual(before);
+  expect((await questions()).results).toEqual(saved);
 });
