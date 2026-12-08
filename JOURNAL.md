@@ -1,6 +1,6 @@
 # Engineering Journal
 
-A concise record of observations, decisions, experiments, tradeoffs and outcomes.
+A concise record of observations, decisions, experiments, tradeoffs and outcomes. Entries describe evidence and direction at the time; the current Workers/D1 direction below supersedes the November Sheets/Apps Script target without invalidating its completed milestones.
 
 ## 2026-11-24 — Establishing a baseline
 
@@ -234,7 +234,7 @@ Refined JH-043 priority to favor fit over preparation: Strong 1/2/2, Good 3/4/4,
 User temporarily set the Apps Script trigger to ten-minute intervals and supplied two completed time-driven executions on November 24 at 15:24:32 and 15:34:32 Pacific (3.14 s and 8.413 s). Independently read the tracker: 33 eligible listings, zero pending form retrievals, 24 retrieved forms, eight failed forms, one unsupported ATS and 316 unique question identities. Closed trigger configuration and unattended baseline checks. New-listing retrieval and Fit ordering still need observation during ordinary use; JH-039 covers the handoff to drafting. The execution log details and deployed source revision were not independently accessible. Restore a less frequent trigger after testing.
 
 
-## 2026-12-08 - Prototype schema and operational backfill provenance
+## 2026-12-08 - Schema and operational backfill provenance
 
 The user reports the operational data backfill completed. No private backfill data or report is committed, and remote D1 is not inspected or modified in this development session. Operational completion is user-reported; the integrity checks documented here are independently reproducible synthetic local checks, not certification of the remote database.
 
@@ -243,3 +243,13 @@ Use application_forms.field_count as the single retrieved-count authority. Depre
 History is the complement of the active queue, including dismissals and never-applied closures. Closure records availability only; applications retain independently recorded lifecycle status and application date. Synthetic upgrade checks verify unchanged dates, exact UTC timestamps, drafts and employer decisions, empty foreign_key_check and SQLite integrity_check=ok. D1 binding tests verify constraints and foreign keys; SQLite integrity_check runs separately because the D1 binding does not authorize that pragma. No remote integrity claim is made.
 
 JH-059 removes the deprecated listing count after a guarded evidence transfer. Known legacy counts create only missing form records, without fabricated retrieval dates; authoritative records are never overwritten. Conflicting counts abort atomically, verified through both the D1 migration runner and SQLite rollback tests. Explicit reconciliation and retry preserve drafts, application dates/statuses, employer approval, fit overrides and closure dates. Missing/failed/unsupported forms and mismatched question totals remain Unknown. The final synthetic suite passes 31 Worker tests and three SQLite migration/integrity checks; source/test TypeScript checks and existing availability fixtures also pass. Private source-to-target backfill totals/content and remote integrity were not reverified. Rollout must coordinate the destructive column removal and new Worker in a maintenance window; reverting only the Worker is insufficient.
+
+## 2026-12-08 - Workers/D1 direction and cutover boundaries
+
+Workers and D1 supersede Sheets/Apps Script as the intended operational architecture. The implemented database and frontend are no longer parked ideas (JH-023/JH-024); their remaining consumers and operational cutover are separate deliverables. Retain completed legacy retrieval/drafting milestones as historical evidence, not proof of Worker automation. Prefer the existing Worker, native Cron Triggers and bounded incremental D1 work; minimize routine LLM involvement. Internal scheduling needs no external endpoint or additional Access application. Verify current free-tier limits before bulk implementation rather than assuming paid infrastructure is necessary.
+
+The user verified remote inventory: 65 companies, 49 listings, 23 applications, 34 forms and 338 questions; zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions. Remote backup completed; JH-059 preflight found zero conflicts and zero legacy counts requiring transfer. Employer approval schema/backfill is complete as reported; approval UI and consumers remain outstanding. These user-verified results supplement the earlier synthetic checks; no remote queries or new tests were executed in this documentation reconciliation. Migrations 0007/0008 and the matching new deployment remain unconfirmed. The user confirms external Cloudflare Access protects the existing Worker; this does not establish application-level authentication or scheduled ChatGPT machine access.
+
+Deliver retrieval/retries, conservative routine classification and shared ATS discovery/filtering/availability first. Prove authenticated scheduled ChatGPT connectivity before migrating incremental AI consumers. Then cover company management and all remaining manual operations, migrate the 18 reusable answers privately, reconcile email, and verify unattended execution/final deltas before retiring Sheets and obsolete triggers. Preserve a single operational authority, human decisions, drafts and history; no permanent dual writes. Existing Gmail integration and Drive remain preferred where practical.
+
+Remote Wrangler --file execution has not displayed SELECT results in the user's environment. Operator instructions now use short --command queries for visible evidence and Git Bash syntax. Live rollout, task edits and retirement remain separately authorized operations.

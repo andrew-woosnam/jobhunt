@@ -31,57 +31,46 @@ This is first and foremost a tool to support my own job search. Its effectivenes
 - **Resource efficiency:** Avoid redundant computation, unnecessary inference and idle infrastructure.
 - **Human agency:** Automate repetitive work rather than consequential decisions.
 
-## Current architecture
+## Architecture and transition
 
-- **Google Sheets:** Operational data store and user interface. Listings is the unapplied queue with editable Fit, derived Automated Preparation and derived application Priority; Applications tracks ongoing submitted applications; Job History retains terminal listings. Companies holds employer decisions; Application Forms records retrieval outcomes; Application Questions stores actual fields and drafts. Legacy Answers and DEMO are hidden; Answers remains historical drafting context.
-- **Google Drive and Gmail:** Candidate materials and employer correspondence.
-- **Scheduled ChatGPT workflows:** Discovery, evaluation, answer drafting and correspondence reconciliation.
-- **Google Apps Script:** Deterministic application form retrieval for Ashby and Greenhouse, with incremental processing, persistent retrieval status and execution logging. Shared Ashby and Greenhouse board retrieval and availability reconciliation are implemented in source; live deployment and scheduled verification are pending.
-- **GitHub:** Authoritative source for code, project documentation and the application drafting prompt (runtime retrieval pilot).
+Cloudflare Workers and D1 are the intended operational system. The existing Worker supplies the queue, listing details, saved drafts, application bookkeeping and History. Deterministic automation consumers and final cutover remain outstanding; the legacy Sheets, Apps Script and scheduled ChatGPT workflows have not been retired. D1 backfill is not evidence that automation has switched to D1.
+
+- **Existing Worker and D1:** target shared state, interface and deterministic incremental processing, using native Cron Triggers.
+- **Scheduled ChatGPT:** employer research, nuanced listing evaluation and substantive answer drafting. Authenticated scheduled access to the Worker must first be proved (JH-061).
+- **Google Drive and Gmail:** retain candidate materials and correspondence; favor existing Gmail integration for email evidence where practical.
+- **GitHub:** public source, documentation and generic versioned prompts. Private candidate context, credentials and operational data stay outside Git.
+
+The user verified remote D1 inventory on 2026-12-08: 65 companies, 49 listings, 23 applications, 34 application forms and 338 application questions. They verified zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions, completed a remote backup, and found zero conflicting legacy counts or counts requiring transfer in the JH-059 preflight. These are user-verified operational results, not independently executed tests in this documentation reconciliation. Application of migrations 0007/0008 and deployment of the new Worker remain unconfirmed.
+
+The user confirms Cloudflare Access protects the existing deployed Worker. This is external protection; application-level identity/authorization is not implemented. Same-origin validation and stale-form checks are not authentication. Every externally accessible route must remain protected by Access or appropriately scoped machine authentication; scheduled ChatGPT connectivity is a separate verification requirement.
 
 ## Intended workflow
 
-The goal is a continuously maintained queue of current, prioritized, application-ready opportunities. The following is the target workflow, not a description of functionality already implemented.
-
-| Operation | Executor | Target cadence |
+| Order | Operation | Executor |
 |---|---|---|
-| Discover and research new employers | AI | Two or three times per week, plus ad hoc |
-| Approve or exclude employers | Human | As needed |
-| Retrieve postings from approved employers, normalize and deduplicate them, and filter obvious mismatches | Apps Script | Daily |
-| Evaluate new listings for technical fit, eligibility, compensation tradeoffs and priority | AI | Daily |
-| Retrieve actual application questions for suitable, previously unprocessed listings | Apps Script | Daily |
-| Draft substantive answers using candidate evidence and employer context | AI | Daily |
-| Review, reprioritize, dismiss or submit applications | Human | As needed |
-| Reconcile unambiguous application confirmations | Apps Script | Daily |
-| Verify continued availability of unapplied listings | Apps Script | Daily, preferably during board retrieval |
+| 1 | Retrieve forms and retry transient failures in bounded batches | Worker / D1 |
+| 2 | Conservatively classify routine questions | Worker |
+| 3 | Share ATS board retrieval for approved-employer discovery, filtering, deduplication and availability | Worker |
+| 4 | Prove authenticated scheduled ChatGPT-to-Worker access | Scheduled ChatGPT + Worker |
+| 5 | Incrementally draft answers, evaluate listing fit and research employers | Scheduled ChatGPT |
+| 6 | Manage companies and cover all necessary manual operations | Human via Worker UI |
+| 7 | Migrate 18 reusable answers into private candidate context | Verified private migration |
+| 8 | Reconcile email with deterministic matching where practical | Existing Gmail integration + D1 consumer |
+| 9 | Verify unattended execution, reconcile final deltas and retire Sheets/obsolete triggers | Authorized cutover |
 
-```mermaid
-flowchart TD
-    A["AI: Discover employers"] --> B["Human: Approve employers"]
-    B --> C["Google Apps Script: Retrieve, deduplicate and filter listings"]
-    C --> D["AI: Evaluate fit and priority"]
-    D --> E["Google Apps Script: Retrieve application questions"]
-    E --> F["AI: Draft substantive answers"]
-    F --> G["Human: Review and apply"]
-    G --> H["Google Apps Script: Reconcile confirmations"]
-    C --> I["Google Apps Script: Verify posting availability"]
-    I --> J["Update opportunity queue"]
-    H --> J
-```
+This is delivery order, not strict runtime scheduling. Runtime discovery starts with human-approved employers; suitable listings pass evaluation before preparation without mandatory per-listing approval. Downstream runs pick up outstanding D1 work independently. Preserve manual fit overrides, drafts and history; bound retries and isolate failures. Unknown or unsupported evidence requires review rather than an invented result.
 
-**Eligibility and filtering.** Employer approval is a human decision. Use deterministic filtering for clear mismatches and reliable structured constraints; leave ambiguous cases for AI evaluation. Suitable listings at approved employers proceed to application preparation without mandatory individual approval. The user retains control over whether to apply, dismiss or reprioritize a listing.
+Employer approval, listing suitability, posting availability, preparation and application lifecycle remain independent. History contains every listing outside the active queue, including never-applied closures and dismissals. Posting closure never implies an application outcome. Application submission, withdrawal and ambiguous status changes remain under human control.
 
-**State and coordination.** Sheets is the shared persistent state. Each operation processes outstanding work, preserves existing decisions and avoids duplicate processing. Employer eligibility, listing suitability, availability, preparation progress and application lifecycle are distinct concepts; introduce separate fields only when implementation requires them. Confirmed posting closures should leave application history intact. A failed form request, network error or ambiguous redirect is not proof of closure. Present a prioritized, actionable queue rather than requiring the user to manage internal workflow states. Review is retired. Listings membership implies pre-application intent; application status belongs in Applications and Job History. Listings has no Status field; its Automated Preparation is derived from retrieval and drafting progress: Complete, Partial or Pending. This describes automation coverage, not permission or readiness to apply. Fit (Strong, Good, Stretch) is the AI assessment, manually overridable. Priority uses Fit base values Strong=1, Good=3, Stretch=4, plus one unless preparation is Complete; lower is earlier, and unrated listings have blank Priority. Strong Fit always outranks Good or Stretch regardless of preparation. Automated retrieval and drafting order by Fit, not Priority. Existing fit assessments are not automatically overwritten. Do not infer explicit employer approval from legacy decisions.
-
-**Execution boundaries.** Prefer Apps Script for retrieval, filtering, validation and bookkeeping; retain scheduled ChatGPT tasks for open-ended research, nuanced judgment and writing. Defer unsupported or ambiguous cases to AI-assisted or manual review as appropriate. Cadences are approximate, not strict dependencies: a downstream operation can pick up newly available records on its next run. No paid LLM API or additional orchestration infrastructure is required for this design.
+Use ordinary code for deterministic operations and minimize recurring LLM involvement. Prefer the existing Worker, native Cron Triggers and D1; internal scheduled handlers need no external HTTP endpoint or separate Access application. Before implementing bulk operations, verify current Cloudflare free-tier CPU, subrequest, D1 and scheduling limits and size bounded incremental batches accordingly. Do not add Workers, Queues, Durable Objects, paid LLM APIs or orchestration frameworks without demonstrated need. Maintain a single operational source of truth; transitional reconciliation must not become permanent dual writes.
 
 ## Development and deployment
 
-### Cloudflare prototype (JH-047 / JH-048)
+### Worker development and staged rollout
 
-`jobhunt-web/` contains an experimental TypeScript Cloudflare Worker with Wrangler, generated runtime types and Vitest tooling. This prototype does not replace the operational Sheets/Apps Script system. Synthetic migration and integrity checks are verified locally; source development does not authorize remote migration, live integration or deployment. The private operational backfill is reported complete by the user; this session did not inspect or modify remote D1. See JOURNAL.md for verification provenance.
+`jobhunt-web/` contains the TypeScript Worker, Wrangler configuration and Vitest tooling. Recorded synthetic migration and integrity checks are local evidence only. Development does not authorize remote migration, automation changes or deployment. See the backlog for consumer migration and cutover criteria, and the journal for historical verification provenance.
 
-The initial D1 migration defines companies, listings, applications and application questions. `/api/listings` returns listing IDs, company names, titles, apply URLs and effective fit (manual override before assessed fit), excluding closed, dismissed and applied listings. The Worker renders `/`, `/history` and listing details with shared navigation and `public/app.css`. The queue includes draft coverage; migration `0002_draft_coverage.sql` adds retrieved field counts and question dispositions. Coverage is Unknown unless the authoritative form status is Retrieved, its field count matches saved questions and every question has a draft or disposition; otherwise it counts drafts against questions with drafts or Needs Input, or shows No drafts needed. Apply all committed migrations to an isolated local database before testing manually. Paths without a matching asset or route return 404. Authentication and Sheets synchronization are not implemented.
+The initial D1 migration defines companies, listings, applications and application questions. `/api/listings` returns listing IDs, company names, titles, apply URLs and effective fit (manual override before assessed fit), excluding closed, dismissed and applied listings. The Worker renders `/`, `/history` and listing details with shared navigation and `public/app.css`. The queue includes draft coverage; migration `0002_draft_coverage.sql` adds retrieved field counts and question dispositions. Coverage is Unknown unless the authoritative form status is Retrieved, its field count matches saved questions and every question has a draft or disposition; otherwise it counts drafts against questions with drafts or Needs Input, or shows No drafts needed. Apply all committed migrations to an isolated local database before testing manually. Paths without a matching asset or route return 404. Application-level authentication and automated legacy reconciliation are not implemented; external Access protection is user-confirmed.
 
 Migration `0003_company_metadata.sql` adds employer descriptions and nullable approval (unknown, excluded or approved). It does not infer approval from existing records or introduce an eligibility consumer.
 
@@ -99,9 +88,9 @@ From `jobhunt-web/` using Node.js 24 or newer, run `npm ci`, `npm run cf-typegen
 
 Queue roles link to `/listings/:id`, which displays company, effective fit, notes and a validated HTTP(S) application link. Details remain accessible for existing listings outside the open queue. The queue sorts by effective fit (Strong, Good, Stretch, then unassessed), followed by company and title without case sensitivity, then ID. Detail responses escape stored text and disable caching; unknown listing IDs return 404.
 
-Listing details group saved drafts first, followed by other form questions in a collapsed section, preserving position/ID order within each group. Saved drafts have a Copy answer button with clipboard failure guidance; absent drafts show an explicit message. Questions and answers are read-only; importing questions and editing drafts are not implemented in the prototype.
+Listing details group saved drafts first, followed by other form questions in a collapsed section, preserving position/ID order within each group. Saved drafts have a Copy answer button with clipboard failure guidance; absent drafts show an explicit message. Questions and answers are read-only; importing questions and editing drafts are not implemented in the Worker.
 
-Listing details include a human-confirmed Mark applied form, defaulting the application date to today in America/Los_Angeles. The same-origin form validates the date and records Applied only when no application already exists, preserving prior status/date on repeat submissions. Recorded applications leave the queue and appear in History at `/history`. This records bookkeeping only; it does not submit an employer application. Authentication remains unimplemented; live use and deployment require separate review.
+Listing details include a human-confirmed Mark applied form, defaulting the application date to today in America/Los_Angeles. The same-origin form validates the date and records Applied only when no application already exists, preserving prior status/date on repeat submissions. Recorded applications leave the queue and appear in History at `/history`. This records bookkeeping only; it does not submit an employer application. External Access protection is user-confirmed; application-level authentication is not implemented. New deployment remains unconfirmed.
 
 History represents all listings outside the active queue: applied, closed or dismissed, including listings never applied to. Navigation and detail back-links use `/history`; `/applications` redirects there for existing bookmarks. Application status and posting/queue state appear separately. History sorts by application date when available, otherwise recorded closure/dismissal date or timestamp, descending, then listing ID descending. This orders recorded evidence without fabricating date precision. A human-confirmed Mark closed action records the first UTC closure timestamp and preserves any historical closure date; it neither creates nor changes an application. Human-confirmed application bookkeeping remains available on historical listings for late recording.
 
@@ -109,42 +98,38 @@ Existing applications expose an explicit status form for Applied, Interviewing, 
 
 For a later authorized rollout, use a maintenance window: migration 0008 removes storage used by the old Worker, so apply migrations and deploy the new Worker together while traffic and writers are paused. Review authentication/access before exposing the mutation routes. Keep backups and operational query output outside this public repository. Applied migrations are tracked by name; never rename or edit them. A failed migration rolls back its own changes; earlier successful migrations remain applied. An old Worker rollback alone is incompatible after column removal.
 
-From `jobhunt-web/`, these PowerShell commands are provided for the operator; they were not executed remotely in this session:
+From `jobhunt-web/`, use Git Bash on Windows. These operator commands were not run remotely in this reconciliation. First inspect migration state; do not assume 0007/0008 are applied. A backup is user-confirmed, but take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
 
-```powershell
-npx.cmd wrangler d1 migrations list jobhunt --remote
-$backupFile = Join-Path $env:TEMP ("jobhunt-before-migrations-" + [guid]::NewGuid().ToString() + ".sql")
-npx.cmd wrangler d1 export jobhunt --remote --output $backupFile
-# If migrations 0002 and 0005 are already applied, run this preflight before 0008:
-npx.cmd wrangler d1 execute jobhunt --remote --file sql/preflight-field-count.sql
-# Proceed only after resolving conflicts and reviewing the backup:
-npx.cmd wrangler d1 migrations apply jobhunt --remote
-npx.cmd wrangler d1 execute jobhunt --remote --file sql/verify-integrity.sql
-npm.cmd run deploy
+```bash
+npx wrangler d1 migrations list jobhunt --remote
+backup_file="$(mktemp -u "${TMPDIR:-/tmp}/jobhunt-before-migrations-XXXXXXXX.sql")"
+npx wrangler d1 export jobhunt --remote --output "$backup_file"
+# Before 0008, only if 0002 and 0005 are applied and the legacy column exists:
+npx wrangler d1 execute jobhunt --remote --command "SELECT count(*) AS conflicts FROM listings l JOIN application_forms f ON f.listing_id=l.id WHERE l.retrieved_field_count IS NOT NULL AND l.retrieved_field_count IS NOT f.field_count;"
+npx wrangler d1 execute jobhunt --remote --command "SELECT count(*) AS to_transfer FROM listings l WHERE l.retrieved_field_count IS NOT NULL AND NOT EXISTS (SELECT 1 FROM application_forms f WHERE f.listing_id=l.id);"
+# Only during a separately authorized maintenance window, after backup review:
+npx wrangler d1 migrations apply jobhunt --remote
+npx wrangler d1 execute jobhunt --remote --command "PRAGMA foreign_key_check;"
+npx wrangler d1 execute jobhunt --remote --command "SELECT name FROM pragma_table_info('listings') WHERE name='retrieved_field_count';"
+npx wrangler d1 execute jobhunt --remote --command "SELECT name FROM pragma_table_info('application_forms') WHERE name='field_count';"
+npx wrangler d1 execute jobhunt --remote --command "SELECT count(*) AS mismatches FROM application_forms f WHERE f.status='Retrieved' AND (f.field_count IS NULL OR f.field_count != (SELECT count(*) FROM application_questions q WHERE q.listing_id=f.listing_id));"
+npm run deploy
 ```
+
+Use short Wrangler `--command` queries when visible SELECT results are needed. Remote `--file` execution has not displayed those results in the user's environment. The read-only SQL files in `jobhunt-web/sql/` remain query references; execute their individual SELECTs with `--command` for visible duplicate/orphan checks. A successful file execution alone is not evidence of a zero-result verification.
 
 The preflight expects zero conflicting counts; if 0005 has not been applied, no authoritative form records exist yet and the migration performs the transfer itself. After migration, verify no foreign-key violations, duplicate identities, orphan forms or legacy count column. The report also counts mismatched form/question totals as retrieval/import work; coverage remains Unknown for those records. Compare private source-to-target counts and content against the private backfill report separately, then check `/`, `/history`, the `/applications` redirect and representative details. Do not alter application status to resolve retrieval or availability discrepancies. Test migration behavior locally with `npm test -- --run`; it uses synthetic isolated databases and disables remote bindings.
 
-Apps Script source and its manifest live in [`apps-script/`](apps-script/). Google hosts and executes the script; the repository is the source of truth. Use Google's [clasp CLI](https://developers.google.com/apps-script/guides/clasp) to synchronize local source with an existing Apps Script project.
+### Legacy components during transition
 
-One-time setup: install `@google/clasp`, enable the Apps Script API, authenticate with `clasp login`, and configure a local `.clasp.json` for the target project. Keep project-specific configuration and credentials out of Git.
-
-After reviewing and committing changes, deploy from the repository root:
-
-```sh
-git pull --ff-only && (cd apps-script && clasp push)
-```
-
-For availability, run `node tests/availability.test.js` locally, deploy using the command above, then run `previewJobAvailability` (or the Job Hunt menu preview) and inspect execution logs. Preview makes no tracker writes. Verify proposed closures against live postings before manually running `checkJobAvailability` and installing a daily time-driven trigger for that function. It updates Last Checked only for verified open listings; confirmed closures move to Job History with Status and Next Action set to Closed and Last Checked recording the first archived observation. Unsupported and uncertain results are logged and left unchanged. An interrupted append-before-delete transfer can resume if the archived row still matches, closure is reconfirmed and no application exists; conflicts require review. Avoid concurrent tracker edits during live reconciliation. Retain existing AI availability checks until JH-045 is verified and JH-046 is completed.
-
-Manage scheduled triggers, authorization and execution history in Apps Script. Avoid editing source in the hosted editor because subsequent pushes replace the remote source. Automated deployment is deferred.
+[`apps-script/`](apps-script/) retains the completed legacy form retrieval and source-only board/availability implementations as migration references. JH-004/JH-037/JH-038 record legacy retrieval and trigger verification; they do not verify Worker replacements. Do not install new Apps Script availability triggers as the target architecture. Existing triggers and useful AI workflows remain until their replacements are verified; modifying or retiring them requires explicit live-operation authorization. Legacy setup/deployment instructions are superseded by the Worker migration plan.
 
 AI workflow instructions are being piloted as version-controlled Markdown in [`prompts/`](prompts/). The existing application drafting task is configured to fetch [`draft-answers.md`](prompts/draft-answers.md) from the default branch on each run and report the file revision. It must stop without writes if retrieval fails. Task scheduling, connections, private tracker configuration and candidate evidence remain outside the public repository. Changes to this prompt require no Apps Script deployment; scheduled execution of the new configuration has not yet been verified.
 
-## Project status
+## Project status and cutover criteria
 
-Application form retrieval (JH-004), AI drafting integration (JH-026), derived preparation visibility (JH-041) and retirement of legacy listing-specific motivation storage (JH-032) are implemented. Unattended execution, failure recovery and practical application quality still need verification.
+JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. Legacy retrieval and drafting milestones remain completed legacy functionality; their D1 consumers and unattended handoff are outstanding.
 
-Next, validate and schedule availability reconciliation (JH-045), retire redundant AI availability checks (JH-046), formalize employer approval (JH-012), retrieve postings from approved employers (JH-011), and integrate listing suitability evaluation. Continue validating preparation during normal use. Retain existing AI workflows until their replacements are verified. No paid LLM API or additional infrastructure is planned.
+Follow the nine-stage order above and detailed acceptance criteria in [BACKLOG.md](BACKLOG.md). Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Confirm pending migrations and matching deployment, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
-See the [engineering journal](JOURNAL.md) for design decisions and results, and the [backlog](BACKLOG.md) for current priorities.
+See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
