@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-055 - Add prototype listing metadata
+
+**Completed:** 2026-12-08 (synthetic local verification). Migration 0004 stores nullable salary bounds and last-checked timestamp; tests verify defaults, nonnegative constraints, exact timestamp preservation and unchanged manual fit. Depends on JH-048. Filtering and availability consumers remain separate.
+
 ### JH-054 - Add prototype company metadata
 
 **Completed:** 2026-12-08 (synthetic local verification). Migration 0003 adds nullable approval and description; tests verify unknown defaults, explicit decisions, invalid approval rejection and preservation of notes. Depends on JH-048. Approval consumers and operational integration remain separate.

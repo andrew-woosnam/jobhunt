@@ -8,6 +8,28 @@ beforeAll(async () => {
   }).TEST_MIGRATIONS);
 });
 
+it("stores optional salary bounds and exact UTC check timestamps without changing fit", async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO companies (id, name) VALUES (201, 'Synthetic Company')"),
+    env.DB.prepare("INSERT INTO listings (id, company_id, title, apply_url, fit_override) VALUES (201, 201, 'Synthetic Role', 'https://example.com/201', 'Strong')"),
+  ]);
+  try {
+    expect(await env.DB.prepare('SELECT salary_min, salary_max, last_checked_at FROM listings WHERE id = 201').first())
+      .toEqual({ salary_min: null, salary_max: null, last_checked_at: null });
+    await env.DB.prepare("UPDATE listings SET salary_min = 0, salary_max = 150000, last_checked_at = '2026-12-08T20:30:00Z' WHERE id = 201").run();
+    for (const column of ['salary_min', 'salary_max']) {
+      await expect(env.DB.prepare(`UPDATE listings SET ${column} = -1 WHERE id = 201`).run()).rejects.toThrow();
+    }
+    expect(await env.DB.prepare('SELECT fit_override, salary_min, salary_max, last_checked_at FROM listings WHERE id = 201').first())
+      .toEqual({ fit_override: 'Strong', salary_min: 0, salary_max: 150000, last_checked_at: '2026-12-08T20:30:00Z' });
+  } finally {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM listings WHERE id = 201'),
+      env.DB.prepare('DELETE FROM companies WHERE id = 201'),
+    ]);
+  }
+});
+
 it("keeps company approval unknown until explicitly decided and rejects invalid decisions", async () => {
   await env.DB.prepare("INSERT INTO companies (id, name, notes) VALUES (200, 'Synthetic Company', 'Keep this decision context')").run();
   try {
