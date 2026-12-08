@@ -98,6 +98,10 @@ Automated application submission and general-purpose agent frameworks remain out
 
 ## Done
 
+### JH-057 - Support posting closure and History
+
+**Completed:** 2026-12-08 (synthetic local verification). Human-confirmed idempotent posting closure preserves application state; History includes every applied, closed or dismissed listing, with separate lifecycle and availability labels. Route/navigation are /history; /applications redirects. Migration 0007 preserves date-only historical evidence in companion columns and consumers recognize both precisions. Tests verify queue/history membership, repeat closure, late application recording, unchanged lifecycle/date, request rejection, temporal upgrades, foreign keys and SQLite integrity. Depends on JH-052/JH-056. Remote migration, deployment and browser interaction remain unverified.
+
 ### JH-056 - Extend prototype application-form schema
 
 **Completed:** 2026-12-08 (synthetic local verification). Migrations 0005/0006 store retrieval records and question metadata. Tests verify retrieval outcomes, unique form identity, foreign keys, nonnegative field counts, boolean required flags, unchanged drafts and foreign-key integrity. Form field_count is authoritative; consumer migration/removal is JH-059. Depends on JH-053/JH-055. Operational integration remains separate.

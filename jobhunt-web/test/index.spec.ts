@@ -31,7 +31,7 @@ describe("listings API", () => {
       });
       const queue = await exports.default.fetch('https://example.com/api/listings');
       expect(await queue.json()).toEqual([]);
-      const applications = await exports.default.fetch('https://example.com/applications');
+      const applications = await exports.default.fetch('https://example.com/history');
       expect(await applications.text()).toContain('Example Role');
       const detail = await exports.default.fetch('https://example.com/listings/90');
       const html = await detail.text();
@@ -61,7 +61,7 @@ describe("listings API", () => {
     await env.DB.batch([
       env.DB.prepare("INSERT INTO companies (id, name) VALUES (1, 'Example Co')"),
       env.DB.prepare(`INSERT INTO listings
-        (id, company_id, title, apply_url, assessed_fit, fit_override, closed_at, dismissed_at)
+        (id, company_id, title, apply_url, assessed_fit, fit_override, closed_on, dismissed_on)
         VALUES
         (1, 1, 'B role', 'https://example.com/1', 'Good', 'Strong', NULL, NULL),
         (2, 1, 'Closed', 'https://example.com/2', NULL, NULL, '2026-12-03', NULL),

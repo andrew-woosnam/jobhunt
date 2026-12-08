@@ -1,0 +1,70 @@
+// Synthetic, in-memory SQLite upgrade checks. Never opens an operational database.
+const { DatabaseSync } = require('node:sqlite');
+const { readFileSync, readdirSync } = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+const directory = path.join(__dirname, '..', 'migrations');
+const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort();
+function apply(db, names) {
+  for (const name of names) {
+    db.exec('BEGIN');
+    try {
+      db.exec(readFileSync(path.join(directory, name), 'utf8'));
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}
+function database() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  return db;
+}
+function checkIntegrity(db) {
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+}
+
+test('all migrations apply on an empty database with valid integrity', () => {
+  const db = database();
+  try {
+    apply(db, migrations);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});
+
+test('temporal upgrade preserves date-only precision, exact UTC timestamps and unrelated content', () => {
+  const db = database();
+  try {
+    apply(db, migrations.filter(name => name < '0007'));
+    db.exec(`
+      INSERT INTO companies(id, name, approved, notes) VALUES (1, 'Synthetic Company', 0, 'Manual decision');
+      INSERT INTO listings(id, company_id, title, apply_url, closed_at, dismissed_at, last_checked_at, fit_override)
+      VALUES (1, 1, 'Date evidence', 'https://example.com/1', '2026-11-01', '2026-11-02', '2026-11-03', 'Strong'),
+        (2, 1, 'Timestamp evidence', 'https://example.com/2', '2026-11-01T23:02:03.123Z', NULL, '2026-11-03T00:00:00Z', NULL);
+      INSERT INTO applications(listing_id, applied_on, status) VALUES (1, '2026-10-31', 'Interviewing');
+      INSERT INTO application_forms(listing_id, status, checked_at, field_count)
+      VALUES (1, 'Retrieved', '2026-11-04', 1), (2, 'Failed', '2026-11-04T12:34:56Z', NULL);
+      INSERT INTO application_questions(listing_id, field_id, position, question, draft_answer)
+      VALUES (1, 'q', 0, 'Example?', 'Preserved synthetic draft');
+    `);
+    apply(db, migrations.filter(name => name.startsWith('0007')));
+    assert.deepEqual({ ...db.prepare('SELECT closed_on, closed_at, dismissed_on, dismissed_at, last_checked_on, last_checked_at, fit_override FROM listings WHERE id=1').get() }, {
+      closed_on: '2026-11-01', closed_at: null, dismissed_on: '2026-11-02', dismissed_at: null,
+      last_checked_on: '2026-11-03', last_checked_at: null, fit_override: 'Strong',
+    });
+    assert.deepEqual({ ...db.prepare('SELECT closed_on, closed_at, last_checked_at FROM listings WHERE id=2').get() }, {
+      closed_on: null, closed_at: '2026-11-01T23:02:03.123Z', last_checked_at: '2026-11-03T00:00:00Z',
+    });
+    assert.deepEqual({ ...db.prepare('SELECT checked_on, checked_at FROM application_forms WHERE listing_id=1').get() }, { checked_on: '2026-11-04', checked_at: null });
+    assert.equal(db.prepare('SELECT checked_at FROM application_forms WHERE listing_id=2').get().checked_at, '2026-11-04T12:34:56Z');
+    assert.equal(db.prepare('SELECT applied_on FROM applications').get().applied_on, '2026-10-31');
+    assert.equal(db.prepare('SELECT draft_answer FROM application_questions').get().draft_answer, 'Preserved synthetic draft');
+    assert.equal(db.prepare('SELECT notes FROM companies').get().notes, 'Manual decision');
+    checkIntegrity(db);
+  } finally { db.close(); }
+});

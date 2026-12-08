@@ -6,7 +6,7 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "start": "wrangler dev",
-    "test": "vitest",
+    "test": "node --test scripts/verify-migrations.cjs && vitest",
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {
