@@ -4,46 +4,43 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 ## Now
 
-JH-054 through JH-059 are complete in source with recorded synthetic local verification. Workers and D1 are the intended operational system; automation cutover is incomplete. JH-025 is complete in source: bounded D1 retrieval integration and synthetic recovery/preservation tests pass. JH-040 bounded retries are complete in source with synthetic local verification; scheduling remains JH-067. No live automation, migration or deployment is authorized by development work.
+| ID | Deliverable | Completion check |
+|---|---|---|
+| JH-070 | Remove confirmed production sample data | Match the Example Co company and listing by their reviewed identities and placeholder URL. Recheck dependencies immediately before removal. Verify that only the sample company and listing left D1, the active queue dropped by one, and applications, forms and questions were preserved. The local fixture is intentional. |
+| JH-012 | Gate discovery on explicit employer approval | Select only explicitly approved employers with a verified ATS board. Exercise approved, excluded and undecided cases, including a decision changed before persistence. Preserve existing queue membership and human decisions. Apply the preparation gate with JH-029. |
+| JH-011 | Ingest new postings from approved employers | Start with one verified Ashby or Greenhouse board. In a bounded pass, persist a new posting pending evaluation and deduplicate by stable ATS identity across queue and history, including URL variants. Rerunning adds zero duplicates and preserves existing drafts, overrides and applications. Reuse JH-044 adapters, validate board completeness and isolate board failures. Depends on the JH-012 discovery gate. |
 
-**Operational evidence (user-verified, 2026-12-08):** remote D1 contains 65 companies, 49 listings, 23 applications, 34 forms and 338 questions; zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions. Backup completed. JH-059 preflight found zero conflicting legacy counts and zero counts requiring transfer. The existing deployed Worker is protected by Cloudflare Access. These are user-verified results, not independently executed checks in this reconciliation. Application of migrations 0007/0008 and deployment of the new Worker remain unconfirmed.
+**Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
+
+**Release reconciliation (JH-071).** Before the next Worker release, identify the December 10 deployed version and reconcile its source and static assets with the GitHub revision. Record the matching revision or the exact outstanding differences. The deployed History control was observed under JH-069. The working checkout contains unpublished changes.
 
 ## Next
 
-Delivery order below is the target sequence, not a blanket dependency on unrelated operational checks. Preserve existing drafts, human decisions, private data and application history. Use the existing Worker, native Cron Triggers and D1; bound incremental batches after checking current free-tier CPU, subrequest, D1 and scheduling limits. No additional Workers, Queues, Durable Objects, paid LLM APIs or orchestration frameworks without demonstrated need. Internal scheduled handlers need no external endpoint or separate Access application; external routes require Access or scoped machine authentication.
+Use the existing Worker and native Cron Triggers. Size each handler against current free-tier limits and schedule it independently once ready. External routes require Access or scoped machine authentication.
 
-### 1. Deterministic form retrieval and bounded retries
-
-| ID | Deliverable | Acceptance criteria / dependencies |
-|---|---|---|
-| JH-025 | Port deterministic application form retrieval to the Worker | Reuse JH-004 Ashby/Greenhouse behavior; incrementally select outstanding eligible D1 listings, normalize forms/questions, use stable identities and authoritative application_forms.field_count. Preserve drafts and manual dispositions; missing, failed or inconsistent evidence never means complete coverage. Verify sanitized success, failure, repeat-run and partial-write cases. Legacy scheduling was verified under JH-037/JH-038; this replacement is complete in source (2026-12-08); operational execution remains unverified. Employer/suitability gates integrate under JH-012/JH-029. |
-| JH-040 | Bounded retrieval retries | Resolve the observed legacy defect that any form record, including Failed, permanently excludes retrieval. In the Worker, distinguish transient from terminal/unsupported outcomes, bound attempts and spacing, surface exhaustion for review, and preserve questions/drafts. Verify recovery, exhaustion and safe repeats. Depends on JH-025; no generic retry framework. Complete in source (2026-12-08): migration 0009, three-attempt transport/HTTP retries with persisted spacing, fenced claims and read-only review report. Controlled fixtures verify eligibility, recovery, exhaustion, preservation and safe repeated/overlapping execution; operational execution remains unverified. |
-
-JH-025 adapter milestone verified locally (2026-12-08): preserved legacy normalized metadata, Ashby exclusions and Greenhouse composite fields; tested success, malformed/ambiguous responses, unsupported ATS URLs, HTTP/JSON/network failures, empty forms and deterministic repeated retrieval. Reused sanitized URL identities from the availability fixtures; no existing form-retrieval fixtures were present. Source and test TypeScript checks passed, along with 54 Worker tests and three SQLite migration checks. D1 integration completed locally: conservative selection, authoritative transactional metadata persistence, stable question identities, draft/disposition preservation and partial-write rollback/recovery. JH-040 now adds bounded transient retry eligibility; Unsupported and unclassified legacy failures remain excluded. Full suite: 67 Worker tests plus three SQLite checks; source/test TypeScript checks pass. Focused JH-025/JH-040 follow-up (2026-12-08): optional imported instructions/options no longer trigger repair; successful retrieval resets the cycle budget, new timestamps supersede checked_on, fenced executions report only persisted outcomes, and claims recheck queue membership/URL. Regression verification passes 95 Worker tests plus three SQLite checks and both TypeScript checks. Imported unknown-cause failures remain excluded for explicit review. Operational execution and free-tier CPU measurement remain unverified. Scheduling remains JH-067; no live retrieval or deployment was performed.
-
-### 2. Conservative routine-question classification
+### 1. Schedule discovery and verify availability
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-060 | Classify routine questions deterministically | Use conservative ordinary-code rules for clear routine fields; unknown/substantive questions remain unresolved for drafting or human input. Preserve drafts, manual dispositions and applicant decisions; never infer candidate-specific answers or complete coverage from missing evidence. Verify false-positive-sensitive sanitized fixtures and repeat runs. Depends on JH-025; reuse JH-041 disposition semantics. |
-
-### 3. Shared ATS discovery, filtering and availability
-
-| ID | Deliverable | Acceptance criteria / dependencies |
-|---|---|---|
-| JH-011 | Approved-employer ATS discovery in Workers | Port JH-044 shared Ashby/Greenhouse board adapters; fetch each board once per execution for discovery and availability, validate completeness and isolate failures. Normalize stable ATS identities and persist new D1 listings without duplicates or overwriting decisions. New postings await evaluation. Verify repeats and bounded batches. Depends on JH-012 approval consumer; additional ATS platforms deferred. |
-| JH-012 | Integrate explicit employer approval | Nullable approval schema is complete under JH-054; employer approval backfill is user-reported complete, with no inference from legacy Target/Consider labels. Remaining: gate discovery/preparation consumers on explicit approval, preserve exclusions and decisions, and verify gate changes. Human editing UI is JH-062; schema/backfill completion does not imply UI or consumer completion. |
-| JH-030 | Filter obvious D1 listing mismatches | Apply reliable structured constraints before AI evaluation; uncertain cases stay eligible for judgment. Preserve overrides and record enough evidence to review exclusions. Depends on JH-011. |
-| JH-045 | Port and validate availability reconciliation | Reuse JH-001/JH-044 logic in the existing Worker and shared board fetches. Verify representative live dry-run classifications, no false closures in reviewed sample, isolated failures and safe repeats. Closure updates posting evidence only, never application outcomes; ambiguous/unsupported responses remain unchanged. Scheduling/unattended verification is JH-063; live work needs separate authorization. |
+| JH-067 | Schedule the bounded discovery handler | After JH-011, configure a native Cron Trigger in the existing Worker for discovery and verify handler selection. Other handlers can be added as they are ready. |
+| JH-063 | Verify unattended deterministic execution | Observe successive actual discovery runs. Record boards checked, listings added, duplicates skipped and per-board failures. Verify bounded progress, safe repeats and recovery. Repeat this check for each subsequently enabled handler. Depends on JH-067 for the handler under test. |
+| JH-045 | Verify availability using the shared board fetch | Reuse the JH-001/JH-044 logic and JH-011 board results. Record verified availability dates. A confirmed closure moves an active posting out of the queue while preserving application history. Ambiguous or unsupported results preserve the listing. Compare a dry run with representative postings. Schedule and observe the handler under JH-067/JH-063. |
 | JH-046 | Retire redundant AI availability checks | After JH-045 and its unattended verification under JH-063, remove only demonstrably replaced checks from the existing AI workflow. Preserve unsupported/ambiguous fallback and unrelated responsibilities; verify task configuration and handoff. No live task edits authorized by this backlog. |
 
-### 4. Authenticated scheduled ChatGPT connectivity proof
+### 2. Filter listings and classify routine questions
+
+| ID | Deliverable | Acceptance criteria / dependencies |
+|---|---|---|
+| JH-030 | Filter obvious D1 listing mismatches | Apply reliable structured constraints before AI evaluation; uncertain cases stay eligible for judgment. Preserve overrides and record enough evidence to review exclusions. Depends on JH-011. |
+| JH-060 | Classify routine questions deterministically | Use conservative ordinary-code rules for clear routine fields; unknown/substantive questions remain unresolved for drafting or human input. Preserve drafts, manual dispositions and applicant decisions; never infer candidate-specific answers or complete coverage from missing evidence. Verify false-positive-sensitive sanitized fixtures and repeat runs. Depends on JH-025; reuse JH-041 disposition semantics. |
+
+### 3. Prove scheduled ChatGPT access in parallel
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-061 | Prove scheduled ChatGPT-to-Worker connectivity | Establish that a scheduled ChatGPT task can authenticate to a narrowly scoped Worker route, read outstanding sanitized work and perform an authorized bounded write/read-back. Verify unattended credentials/access behavior, rejection of unauthorized requests and actionable failures. Keep secrets private; existing browser Access protection alone does not prove machine connectivity. No paid LLM API. Failure informs architecture before dependent AI migration. |
 
-### 5. Incremental AI responsibilities
+### 4. Incremental AI responsibilities
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
@@ -57,33 +54,31 @@ JH-025 adapter milestone verified locally (2026-12-08): preserved legacy normali
 | JH-033 | Refine drafting from observed failures | After baseline validation, improve targeted candidate evidence retrieval and queue progress only where useful. Preserve grounding, non-overwrite, injection safeguards and read-back; compare representative outputs. Depends on JH-034 through JH-036. |
 | JH-027 | Evaluate preparation in real applications | Use drafts in three to five real applications; record quality, time saved and friction without a separate evaluation framework. Legacy implementation is usable evidence, not verification of the D1 replacement. Depends on the preparation path being available; no blanket blocker for independent work. |
 
-### 6. Company management and manual-operation coverage
+### 5. Company management and manual-operation coverage
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-062 | Minimal company management UI | View/add/edit companies and explicit approval in the existing authenticated Worker UI, preserving decisions and rejecting stale writes. Verify consumer handoff under JH-012. No separate frontend infrastructure. |
 | JH-064 | Audit operations required to eliminate Sheets | Compare actual manual operations with Worker coverage: company/listing creation and edits, fit overrides, dismissal, notes, materials, questions/drafts and lifecycle bookkeeping. Record tested coverage and concrete gaps as independently scoped work, without assuming a visible control or schema means complete workflow coverage. Cutover requires every necessary operation without Sheets. |
 
-### 7. Private reusable candidate context
+### 6. Private reusable candidate context
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-016 | Migrate 18 reusable answers to private candidate context | Select an appropriate private store (retain Drive where practical), preserve all 18 answers and provenance, verify content and retrieval by drafting, and remove the Sheets dependency only after verification. Keep candidate context distinct from listing-specific drafts and historical submissions. No private content in Git. |
 
-### 8. Email reconciliation
+### 7. Email reconciliation
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-031 | D1 email reconciliation | Favor deterministic matching and existing Gmail integration where practical; establish supported mailbox access before selecting execution mechanism. Match existing listing/application identities; write only unambiguous authorized transitions, preserve later statuses and original dates, and leave ambiguity for review. Verify duplicate messages, repeats and partial failures against D1 transactions rather than spreadsheet row transfers. Retain useful legacy AI reconciliation until verified. Depends on JH-013 baseline and connectivity if ChatGPT transports Gmail evidence. |
 
-### 9. Unattended execution and final cutover
+### 8. Retrieval handoff and final cutover
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-067 | Configure native deterministic scheduling | After separately authorized rollout and current free-tier limit review, configure Cron Triggers in the existing Worker for implemented bounded retrieval/board handlers. Verify configuration and handler selection; internal scheduling needs no public route. Depends on JH-025/JH-040/JH-060/JH-011/JH-030/JH-045; individual workflows may be scheduled independently when ready. |
-| JH-063 | Verify unattended deterministic execution | Observe bounded progress, isolated failures, safe repeats, recovery and actionable summaries across actual unattended runs. Depends on JH-067; configuration alone does not satisfy verification. |
 | JH-039 | Verify D1 retrieval-to-drafting cadence | Observe newly eligible work, fit ordering and delayed work across retrieval/classification/drafting runs, without strict schedule ordering, duplicates, lost work or blocked-listing starvation. Legacy empty-queue baseline JH-038 does not satisfy this. Depends on JH-034/JH-063. |
-| JH-065 | Final reconciliation and Sheets retirement | After all necessary workflows and manual operations work without Sheets, take a fresh private backup, reconcile final deltas including drafts/history/decisions and verify one operational source of truth. Confirm 0007/0008 and matching Worker rollout separately. Retire Sheets dependencies and obsolete Apps Script triggers/AI responsibilities only after replacement verification; no permanent dual writes. Depends on JH-039/JH-046/JH-062/JH-064/JH-016/JH-031 and verified AI consumers. Retirement and live changes require explicit authorization. |
+| JH-065 | Final reconciliation and Sheets retirement | After all necessary workflows and manual operations work without Sheets, take a fresh private backup, reconcile final deltas including drafts/history/decisions and verify one operational source of truth. Verify the deployed revision and reconcile final private data against the current schema. Retire Sheets dependencies and obsolete Apps Script triggers/AI responsibilities only after replacement verification; no permanent dual writes. Depends on JH-039/JH-046/JH-062/JH-064/JH-016/JH-031 and verified AI consumers. Retirement and live changes require explicit authorization. |
 
 ## Consolidated / supporting work
 
@@ -93,15 +88,15 @@ JH-025 adapter milestone verified locally (2026-12-08): preserved legacy normali
 | JH-002 | Posting/application separation | Legacy tab split completed; D1 independent posting/lifecycle schema and History implemented under JH-048/JH-057/JH-058. Consumer verification remains in migration tickets. Never infer outcome from availability. |
 | JH-006 | Identity/deduplication | Verify stable identities within each consumer. |
 | JH-007 | Manual edit protection | Preserve human decisions and approved content in every consumer. |
-| JH-008 | Partial failure recovery | Feature-specific recovery; observed retrieval defect remains JH-040. |
+| JH-008 | Partial failure recovery | JH-040 implements bounded form retries in source. Track unattended recovery under JH-063. |
 | JH-009 | Data validation | Validate actual filtering and update boundaries. |
 | JH-010 | Visibility | Lightweight summaries/errors per workflow; existing preparation UI JH-053/JH-059. |
 | JH-014 | Incremental processing | D1 outstanding-work selection within each workflow; avoid redundant inference. |
 | JH-015 | AI quality | Grounding and practical checks under JH-034 through JH-036/JH-027. |
-| JH-018 | Scheduled refresh | Native Worker scheduling JH-063; availability implementation JH-045. |
+| JH-018 | Scheduled refresh | Cron configuration is JH-067, unattended verification is JH-063 and availability is JH-045. |
 | JH-019 | Measurement | Informal quality/time/friction findings under JH-027. |
 | JH-023 | Dedicated database | No longer parked: D1 schema/query/form storage implemented JH-048/JH-053 through JH-059; private backfill user-verified. Consumer migration and final authority cutover remain outstanding. |
-| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. External Access user-confirmed; browser/rollout coverage is not thereby proven. Company UI/manual coverage remain JH-062/JH-064. |
+| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. The December 10 release was observed in production. JH-071 tracks its source revision. Company UI/manual coverage remain JH-062/JH-064. |
 
 JH-001/JH-044 remain completed legacy source milestones; Worker replacements are JH-045/JH-011. Material posting-change detection remains deferred unless stale research becomes a demonstrated problem.
 
@@ -118,6 +113,27 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-025 and JH-040 — Form retrieval and bounded retries (done in source)
+
+| ID | Deliverable | Acceptance criteria / dependencies |
+|---|---|---|
+| JH-025 | Port deterministic application form retrieval to the Worker | Reuse JH-004 Ashby/Greenhouse behavior; incrementally select outstanding eligible D1 listings, normalize forms/questions, use stable identities and authoritative application_forms.field_count. Preserve drafts and manual dispositions; missing, failed or inconsistent evidence never means complete coverage. Verify sanitized success, failure, repeat-run and partial-write cases. Legacy scheduling was verified under JH-037/JH-038; this replacement is complete in source (2026-12-08); operational execution remains unverified. Employer/suitability gates integrate under JH-012/JH-029. |
+| JH-040 | Bounded retrieval retries | Resolve the observed legacy defect that any form record, including Failed, permanently excludes retrieval. In the Worker, distinguish transient from terminal/unsupported outcomes, bound attempts and spacing, surface exhaustion for review, and preserve questions/drafts. Verify recovery, exhaustion and safe repeats. Depends on JH-025; no generic retry framework. Complete in source (2026-12-08): migration 0009, three-attempt transport/HTTP retries with persisted spacing, fenced claims and read-only review report. Controlled fixtures verify eligibility, recovery, exhaustion, preservation and safe repeated/overlapping execution; operational execution remains unverified. |
+
+JH-025 adapter milestone verified locally (2026-12-08): preserved legacy normalized metadata, Ashby exclusions and Greenhouse composite fields; tested success, malformed/ambiguous responses, unsupported ATS URLs, HTTP/JSON/network failures, empty forms and deterministic repeated retrieval. Reused sanitized URL identities from the availability fixtures; no existing form-retrieval fixtures were present. Source and test TypeScript checks passed, along with 54 Worker tests and three SQLite migration checks. D1 integration completed locally: conservative selection, authoritative transactional metadata persistence, stable question identities, draft/disposition preservation and partial-write rollback/recovery. JH-040 now adds bounded transient retry eligibility; Unsupported and unclassified legacy failures remain excluded. Full suite: 67 Worker tests plus three SQLite checks; source/test TypeScript checks pass. Focused JH-025/JH-040 follow-up (2026-12-08): optional imported instructions/options no longer trigger repair; successful retrieval resets the cycle budget, new timestamps supersede checked_on, fenced executions report only persisted outcomes, and claims recheck queue membership/URL. Regression verification passes 95 Worker tests plus three SQLite checks and both TypeScript checks. Imported unknown-cause failures remain excluded for explicit review. Operational execution and free-tier CPU measurement remain unverified. Scheduling remains JH-067; no live retrieval or deployment was performed.
+
+### JH-068 — Restore verified salary ranges
+
+Restored 30 verified salary ranges to remote D1 using exact posting URL matches and a guarded update. Read-back confirmed all 30 values and preserved the salary fields and URLs of the other 19 records. D1 now has 42 complete ranges and seven listings without either bound. Ongoing salary capture remains JH-029.
+
+### Operational verification
+
+On December 8, the user verified that remote D1 contained 65 companies, 49 listings, 23 applications, 34 forms and 338 questions; zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions. Backup completed. JH-059 preflight found zero conflicting legacy counts and zero counts requiring transfer. The existing deployed Worker is protected by Cloudflare Access. These are user-verified results, not independently executed checks in this reconciliation. On December 11 a read-only check of the production D1 migration ledger confirmed 0007, 0008 and 0009. The December 10 Worker release and signed-in History check are recorded under JH-069. Discovery scheduling and unattended ingestion remain open.
+
+### JH-069 — Correct accidental application marks from History
+
+Implemented the confirmed **Mark as unapplied** action for historical application records, including imported records with no application date. Listing notes, drafts, closure and dismissal are preserved. Verified locally on 2026-12-10 with 103 Worker tests, three migration tests and Chromium on synthetic D1 data. Coverage includes closed and dismissed history, restoration through Undo, and stale confirmation after re-recording. No schema change is required. Deployed to the existing Worker on 2026-12-10. Verified in the signed-in production History UI that an applied listing exposes **More actions → Mark as unapplied**. The live check was read-only.
 
 These entries retain verification at completion. Legacy Sheets/Apps Script completion does not close the corresponding Worker migration. Later operational evidence is recorded above; original unverified boundaries below are historical, not fresh claims about remote state.
 

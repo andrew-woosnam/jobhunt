@@ -40,25 +40,15 @@ Cloudflare Workers and D1 are the intended operational system. The existing Work
 - **Google Drive and Gmail:** retain candidate materials and correspondence; favor existing Gmail integration for email evidence where practical.
 - **GitHub:** public source, documentation and generic versioned prompts. Private candidate context, credentials and operational data stay outside Git.
 
-The user verified remote D1 inventory on 2026-12-08: 65 companies, 49 listings, 23 applications, 34 application forms and 338 application questions. They verified zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions, completed a remote backup, and found zero conflicting legacy counts or counts requiring transfer in the JH-059 preflight. These are user-verified operational results, not independently executed tests in this documentation reconciliation. Application of migrations 0007/0008 and deployment of the new Worker remain unconfirmed.
+The user verified remote D1 inventory on 2026-12-08: 65 companies, 49 listings, 23 applications, 34 application forms and 338 application questions. They verified zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions, completed a remote backup, and found zero conflicting legacy counts or counts requiring transfer in the JH-059 preflight. These are user-verified operational results, not independently executed tests in this documentation reconciliation. On December 11, a read-only check confirmed migrations 0007, 0008 and 0009 in the production D1 ledger. JH-069 records the December 10 Worker deployment and signed-in History check. JH-071 tracks reconciliation with GitHub.
 
 The user confirms Cloudflare Access protects the existing deployed Worker. This is external protection; application-level identity/authorization is not implemented. Same-origin validation and stale-form checks are not authentication. Every externally accessible route must remain protected by Access or appropriately scoped machine authentication; scheduled ChatGPT connectivity is a separate verification requirement.
 
 ## Intended workflow
 
-| Order | Operation | Executor |
-|---|---|---|
-| 1 | Retrieve forms and retry transient failures in bounded batches | Worker / D1 |
-| 2 | Conservatively classify routine questions | Worker |
-| 3 | Share ATS board retrieval for approved-employer discovery, filtering, deduplication and availability | Worker |
-| 4 | Prove authenticated scheduled ChatGPT-to-Worker access | Scheduled ChatGPT + Worker |
-| 5 | Incrementally draft answers, evaluate listing fit and research employers | Scheduled ChatGPT |
-| 6 | Manage companies and cover all necessary manual operations | Human via Worker UI |
-| 7 | Migrate 18 reusable answers into private candidate context | Verified private migration |
-| 8 | Reconcile email with deterministic matching where practical | Existing Gmail integration + D1 consumer |
-| 9 | Verify unattended execution, reconcile final deltas and retire Sheets/obsolete triggers | Authorized cutover |
+The next delivery is approved-employer ATS ingestion (JH-012/JH-011), followed by native scheduling and observed unattended discovery (JH-067/JH-063). Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
 
-This is delivery order, not strict runtime scheduling. Runtime discovery starts with human-approved employers; suitable listings pass evaluation before preparation without mandatory per-listing approval. Downstream runs pick up outstanding D1 work independently. Preserve manual fit overrides, drafts and history; bound retries and isolate failures. Unknown or unsupported evidence requires review rather than an invented result.
+At runtime, discovery begins with human-approved employers. Newly ingested postings await filtering and fit evaluation before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
 
 Employer approval, listing suitability, posting availability, preparation and application lifecycle remain independent. History contains every listing outside the active queue, including never-applied closures and dismissals. Posting closure never implies an application outcome. Application submission, withdrawal and ambiguous status changes remain under human control.
 
@@ -98,9 +88,9 @@ History represents all listings outside the active queue: applied, closed or dis
 
 Existing applications expose an explicit status form for Applied, Interviewing, Offer, Accepted, Rejected, Withdrawn or Closed. These are application lifecycle values, independent of posting closure. Historical custom statuses remain visible and escaped until deliberately replaced. Updates preserve the original application date and availability fields; stale forms return 409 instead of overwriting a newer decision. Status updates never create an application.
 
-For a later authorized rollout, use a maintenance window: migration 0008 removes storage used by the old Worker, so apply migrations and deploy the new Worker together while traffic and writers are paused. Review authentication/access before exposing the mutation routes. Keep backups and operational query output outside this public repository. Applied migrations are tracked by name; never rename or edit them. A failed migration rolls back its own changes; earlier successful migrations remain applied. An old Worker rollback alone is incompatible after column removal.
+For environments still upgrading through migration 0008, pause traffic and writers while applying the migration and deploying its compatible Worker. Review authentication/access before exposing the mutation routes. Keep backups and operational query output outside this public repository. Applied migrations are tracked by name; never rename or edit them. A failed migration rolls back its own changes; earlier successful migrations remain applied. An old Worker rollback alone is incompatible after column removal.
 
-From `jobhunt-web/`, use Git Bash on Windows. These operator commands were not run remotely in this reconciliation. First inspect migration state; do not assume 0007/0008 are applied. A backup is user-confirmed, but take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
+From `jobhunt-web/`, use Git Bash on Windows. Inspect the target database’s migration ledger before selecting upgrade steps. Production already records 0007 through 0009. A backup is user-confirmed, but take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
 
 ```bash
 npx wrangler d1 migrations list jobhunt --remote
@@ -130,9 +120,9 @@ AI workflow instructions are being piloted as version-controlled Markdown in [`p
 
 ## Project status and cutover criteria
 
-JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. Legacy retrieval and drafting milestones remain completed legacy functionality; their D1 consumers and unattended handoff are outstanding.
+JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. ATS listing ingestion, scheduled retrieval and the D1 drafting handoff remain open.
 
-Follow the nine-stage order above and detailed acceptance criteria in [BACKLOG.md](BACKLOG.md). Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Confirm pending migrations and matching deployment, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
+The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
 See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
 
