@@ -38,19 +38,10 @@ it('uses History for all listings outside the queue, including never-applied clo
   const queue = await (await exports.default.fetch('https://example.com/api/listings')).json() as {id: number}[];
   expect(queue.map(row => row.id)).toEqual([300]);
   const html = await (await exports.default.fetch('https://example.com/history')).text();
-  expect(html).toContain('<h1>History</h1>');
-  expect(html).toContain('3 records');
-  expect(html).toContain('href="/history" aria-current="page">History');
-  expect(html).not.toContain('Active role');
-  for (const label of ['Historical closure', 'Historical dismissal', 'Submitted role', 'Not applied', 'Interviewing', 'Posting closed', 'Dismissed from queue']) {
-    expect(html).toContain(label);
-  }
-  expect(html.indexOf('Submitted role')).toBeLessThan(html.indexOf('Historical dismissal'));
-  for (const id of [301, 302, 303]) {
-    const detail = await (await exports.default.fetch(`https://example.com/listings/${id}`)).text();
-    expect(detail).toContain('Back to history');
-    expect(detail).toContain('>View posting</a>');
-  }
+  expect(html).toContain('src="/app.js"');
+  const data=await (await exports.default.fetch('https://example.com/api/workspace')).json() as {listings:{id:number;status:string|null;closed_on:string|null;dismissed_on:string|null}[]};
+  expect(data.listings.filter(r=>r.status||r.closed_on||r.dismissed_on).map(r=>r.id)).toEqual([301,302,303]);
+  for(const id of [301,302,303]) expect((await exports.default.fetch('https://example.com/listings/'+id)).status).toBe(200);
   const redirect = await exports.default.fetch('https://example.com/applications', { redirect: 'manual' });
   expect(redirect.status).toBe(308);
   expect(redirect.headers.get('location')).toBe('https://example.com/history');
@@ -67,15 +58,14 @@ it('closes postings idempotently without creating or altering an application', a
   expect(await env.DB.prepare('SELECT closed_at FROM listings WHERE id = 300').first()).toEqual(closed);
   expect(await env.DB.prepare('SELECT * FROM applications WHERE listing_id = 300').first()).toBeNull();
   const history = await (await exports.default.fetch('https://example.com/history')).text();
-  expect(history).toContain('4 records');
+  expect(history).toContain('src="/app.js"');
   const queue = await (await exports.default.fetch('https://example.com/api/listings')).json();
   expect(queue).toEqual([]);
   await post(303, 'close');
   expect(await env.DB.prepare('SELECT applied_on, status FROM applications WHERE listing_id = 303').first())
     .toEqual({ applied_on: '2026-12-01', status: 'Interviewing' });
   const detail = await (await exports.default.fetch('https://example.com/listings/303')).text();
-  expect(detail).toContain('Posting closed');
-  expect(detail).toContain('Application status: <strong>Interviewing</strong>');
+  expect(detail).toContain('src="/app.js"');
   expect(detail).not.toContain('>Mark closed</button>');
 });
 
@@ -113,8 +103,7 @@ it('edits application lifecycle independently of availability and preserves appl
     previous = status;
   }
   const detail = await (await exports.default.fetch('https://example.com/listings/303')).text();
-  expect(detail).toContain('<option selected>Closed</option>');
-  expect(detail).toContain('name="previous_status" value="Closed"');
+  expect(detail).toContain('src="/app.js"');
   expect(detail).not.toContain('<strong>Posting closed</strong>');
   expect((await post(303, 'status', { status: 'Closed', previous_status: 'Closed' })).status).toBe(303);
   await post(303, 'close');
@@ -141,7 +130,8 @@ it('rejects invalid, unsafe, stale and nonexistent application updates without c
 it('preserves and escapes historical custom status until an explicit supported replacement', async () => {
   await env.DB.prepare('UPDATE applications SET status = ? WHERE listing_id = 303').bind('<b>Legacy status</b>').run();
   const detail = await (await exports.default.fetch('https://example.com/listings/303')).text();
-  expect(detail).toContain('<option selected>&lt;b&gt;Legacy status&lt;/b&gt;</option>');
+  expect(detail).toContain('src="/app.js"');
+  expect(await env.DB.prepare('SELECT status FROM applications WHERE listing_id=303').first()).toEqual({status:'<b>Legacy status</b>'});
   expect(detail).not.toContain('<option selected><b>');
   expect((await post(303, 'status', { status: 'Interviewing', previous_status: '<b>Legacy status</b>' })).status).toBe(303);
   // A stale browser form cannot overwrite the newer explicit decision.

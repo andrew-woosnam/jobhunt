@@ -10,7 +10,7 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
-**Release reconciliation (JH-071).** Before the next Worker release, identify the December 10 deployed version and reconcile its source and static assets with the GitHub revision. Record the matching revision or the exact outstanding differences. The deployed History control was observed under JH-069. The active version was confirmed on December 11 at 100% traffic with the JH-069 release message. Its metadata has no Git revision. Reconcile the existing workspace handler and browser assets before deploying discovery.
+**Release reconciliation (JH-071).** The December 10 build from the workspace handler matched the active Worker JavaScript module after newline normalization. The deployment has a JH-069 release message and no Git revision. The unpublished runtime differences were the workspace handler, entry point, stylesheet and browser script. These files and their synthetic regression tests are captured for the discovery rollout.
 
 ## Next
 

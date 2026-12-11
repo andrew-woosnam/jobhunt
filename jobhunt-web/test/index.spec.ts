@@ -32,10 +32,11 @@ describe("listings API", () => {
       const queue = await exports.default.fetch('https://example.com/api/listings');
       expect(await queue.json()).toEqual([]);
       const applications = await exports.default.fetch('https://example.com/history');
-      expect(await applications.text()).toContain('Example Role');
+      expect(await applications.text()).toContain('id="main"');
+      expect(await (await exports.default.fetch('https://example.com/api/workspace')).json()).toMatchObject({listings:[{id:90,title:'Example Role',status:'Applied'}]});
       const detail = await exports.default.fetch('https://example.com/listings/90');
       const html = await detail.text();
-      expect(html).toContain('Application status: <strong>Applied</strong>');
+      expect(html).toContain('src="/app.js"');
       expect(html).not.toContain('Confirm applied');
     } finally {
       await env.DB.batch([
@@ -86,59 +87,27 @@ describe("listings API", () => {
     }
   });
 
-  it("renders escaped listing details and omits unsafe apply links", async () => {
+  it('serves the workspace shell on existing listing URLs without embedding private records', async () => {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO companies (id, name) VALUES (1, 'Example Co')"),
-      env.DB.prepare("INSERT INTO listings (id, company_id, title, apply_url, notes) VALUES (1, 1, ?, ?, ?)")
-        .bind('<script>alert(1)</script>', 'javascript:alert(1)', '<b>Private note</b>'),
+      env.DB.prepare("INSERT INTO companies(id,name) VALUES(1,'Synthetic Company')"),
+      env.DB.prepare("INSERT INTO listings(id,company_id,title,apply_url,notes) VALUES(1,1,?,?,?)").bind('<script>alert(1)</script>','javascript:alert(1)','Synthetic note'),
     ]);
     try {
-      const response = await exports.default.fetch("https://example.com/listings/1");
+      const response=await exports.default.fetch('https://example.com/listings/1/');
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toContain("text/html");
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
-      const html = await response.text();
-      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-      expect(html).toContain('&lt;b&gt;Private note&lt;/b&gt;');
-      expect(html).not.toContain('href="javascript:');
-      expect(html).toContain('Unassessed');
-      expect(html).toContain('No drafted answers.');
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'second', 2, 'Later question', '   ')"),
-        env.DB.prepare("INSERT INTO application_questions (listing_id, field_id, position, question, draft_answer) VALUES (1, 'first', 1, ?, ?)")
-          .bind('<b>Why us?</b>', '<script>example</script>'),
-      ]);
-      const withQuestions = await exports.default.fetch("https://example.com/listings/1");
-      const questionHtml = await withQuestions.text();
-      expect(questionHtml).toContain('&lt;b&gt;Why us?&lt;/b&gt;');
-      expect(questionHtml).toContain('&lt;script&gt;example&lt;/script&gt;');
-      expect(questionHtml).toContain('Copy answer');
-      expect(questionHtml).toContain('Other form questions (1)');
-      expect(questionHtml).toContain('<li>Later question</li>');
-      expect(questionHtml.indexOf('&lt;b&gt;Why us?')).toBeLessThan(questionHtml.indexOf('Later question'));
-      const queuePage = () => exports.default.fetch('https://example.com/');
-      expect(await (await queuePage()).text()).toContain('<span>Unknown</span>');
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO application_forms (listing_id, status, field_count) VALUES (1, 'Retrieved', 2)"),
-        env.DB.prepare("UPDATE application_questions SET disposition = 'Needs Input' WHERE field_id = 'second'"),
-      ]);
-      const covered = await (await queuePage()).text();
-      expect(covered).toContain('1 of 2 answers drafted');
-      expect(covered).toContain('<span>1/2</span>');
-      await env.DB.prepare("UPDATE application_questions SET disposition = 'Not Needed' WHERE field_id = 'second'").run();
-      expect(await (await queuePage()).text()).toContain('<span>1/1</span>');
-      await env.DB.prepare("UPDATE listings SET apply_url = 'https://example.com/apply' WHERE id = 1").run();
-      const valid = await exports.default.fetch("https://example.com/listings/1/");
-      expect(await valid.text()).toContain('href="https://example.com/apply"');
-      expect((await exports.default.fetch("https://example.com/listings/999")).status).toBe(404);
-      expect((await exports.default.fetch("https://example.com/listings/invalid")).status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      const html=await response.text();
+      expect(html).toContain('src="/app.js"');
+      expect(html).not.toContain('<script>alert(1)</script>');
+      expect(html).not.toContain('Synthetic note');
+      const data=await exports.default.fetch('https://example.com/api/workspace');
+      expect(data.headers.get('cache-control')).toBe('private, no-store');
+      expect(await data.json()).toMatchObject({listings:[{id:1,title:'<script>alert(1)</script>',notes:'Synthetic note'}]});
+      expect((await exports.default.fetch('https://example.com/listings/999')).status).toBe(404);
+      expect((await exports.default.fetch('https://example.com/listings/invalid')).status).toBe(404);
     } finally {
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM application_questions"),
-        env.DB.prepare("DELETE FROM application_forms"),
-        env.DB.prepare("DELETE FROM listings"),
-        env.DB.prepare("DELETE FROM companies"),
-      ]);
+      await env.DB.prepare('DELETE FROM listings').run();
+      await env.DB.prepare('DELETE FROM companies').run();
     }
   });
 });
