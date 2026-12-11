@@ -6,7 +6,6 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-070 | Remove confirmed production sample data | Match the Example Co company and listing by their reviewed identities and placeholder URL. Recheck dependencies immediately before removal. Verify that only the sample company and listing left D1, the active queue dropped by one, and applications, forms and questions were preserved. The local fixture is intentional. |
 | JH-012 | Gate discovery on explicit employer approval | Select only explicitly approved employers with a verified ATS board. Exercise approved, excluded and undecided cases, including a decision changed before persistence. Preserve existing queue membership and human decisions. Apply the preparation gate with JH-029. |
 | JH-011 | Ingest new postings from approved employers | Start with one verified Ashby or Greenhouse board. In a bounded pass, persist a new posting pending evaluation and deduplicate by stable ATS identity across queue and history, including URL variants. Rerunning adds zero duplicates and preserves existing drafts, overrides and applications. Reuse JH-044 adapters, validate board completeness and isolate board failures. Depends on the JH-012 discovery gate. |
 
@@ -113,6 +112,10 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-070 — Remove the confirmed production sample
+
+Completed December 11. Verified the sample identity, lack of dependent records and absence of manual notes or overrides before removal. Production read-back found both sample records absent, exactly one fewer active listing and matching application, form and question counts. The foreign-key check passed. The synthetic test fixture remains in use.
 
 ### JH-025 and JH-040 — Form retrieval and bounded retries (done in source)
 
