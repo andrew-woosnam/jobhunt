@@ -46,7 +46,7 @@ The user confirms Cloudflare Access protects the existing deployed Worker. This 
 
 ## Intended workflow
 
-Approved-employer ATS ingestion (JH-012/JH-011) is implemented in source. The next operational steps are board enrollment, Worker rollout and native scheduling (JH-067), followed by observation of unattended runs (JH-063). Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
+Approved-employer ATS ingestion (JH-012/JH-011) is implemented in source. Production runs the discovery Worker for one enrolled board on an hourly native Cron Trigger (JH-067). JH-063 records observations of unattended runs. Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
 
 At runtime, discovery begins with human-approved employers. Newly ingested postings await filtering and fit evaluation before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
 
@@ -116,7 +116,7 @@ AI workflow instructions are being piloted as version-controlled Markdown in [`p
 
 The December 10 production workspace handler was reproduced from source during JH-071 release reconciliation.
 
-JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. Board ingestion has a locally verified scheduled handler. Production scheduling, form retrieval dispatch and the D1 drafting handoff remain open.
+JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. The approved-board discovery handler is deployed and scheduled. Form retrieval dispatch and the D1 drafting handoff remain open.
 
 The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
@@ -128,7 +128,7 @@ Migration `0010_approved_board_discovery.sql` adds `discovery_boards` and `disco
 
 Each scheduled event attempts one board in least-recently-attempted order. A pass validates the complete response and inserts up to 12 new published postings. The pending inbox retains employer, posting identity, application link, title, location when available and discovery time. Existing listings across queue and history are matched by hosted ATS URL variants or the exact published application link. JH-029 tracks the handoff from evaluation to preparation.
 
-Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point against synthetic local D1. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Production requires the compatible migration and Worker, a verified board mapping and a Cron Trigger. The checked-in Wrangler configuration has no trigger. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
+Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point against synthetic local D1. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Production has migration 0010, one verified board mapping and an hourly Cron Trigger at minute 26 UTC. Changing the registered boards or the live schedule is a separate operational action. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)
 

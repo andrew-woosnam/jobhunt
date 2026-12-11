@@ -6,11 +6,9 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-067 | Enable the first discovery schedule | After JH-071 release reconciliation, apply migration 0010, enroll a verified board for an explicitly approved employer, deploy the matching Worker and configure its native Cron Trigger during an authorized rollout. Verify trigger selection and measure CPU and row usage. Observe actual runs under JH-063. |
+| JH-063 | Observe scheduled discovery | Verify a real Cron event and its pending D1 records, then compare successive runs for bounded progress, unique identities and preserved queue and history. Record actual failures separately from fixture coverage. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
-
-**Release reconciliation (JH-071).** The December 10 build from the workspace handler matched the active Worker JavaScript module after newline normalization. The deployment has a JH-069 release message and no Git revision. The unpublished runtime differences were the workspace handler, entry point, stylesheet and browser script. These files and their synthetic regression tests are captured for the discovery rollout.
 
 ## Next
 
@@ -20,7 +18,6 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-063 | Verify unattended deterministic execution | Observe successive actual discovery runs. Record boards checked, listings added, duplicates skipped and per-board failures. Verify bounded progress, safe repeats and recovery. Repeat this check for each subsequently enabled handler. Depends on JH-067 for the handler under test. |
 | JH-045 | Verify availability using the shared board fetch | Reuse the JH-001/JH-044 logic and JH-011 board results. Record verified availability dates. A confirmed closure moves an active posting out of the queue while preserving application history. Ambiguous or unsupported results preserve the listing. Compare a dry run with representative postings. Schedule and observe the handler under JH-067/JH-063. |
 | JH-046 | Retire redundant AI availability checks | After JH-045 and its unattended verification under JH-063, remove only demonstrably replaced checks from the existing AI workflow. Preserve unsupported/ambiguous fallback and unrelated responsibilities; verify task configuration and handoff. No live task edits authorized by this backlog. |
 
@@ -110,6 +107,14 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-067 — Enable discovery for one approved board
+
+On December 11 the private pre-migration export passed integrity and foreign-key checks. Migration 0010 was applied and one approved employer's verified board was enrolled. The discovery release serves all production traffic. The native hourly schedule at minute 26 UTC was read back from Cloudflare. JH-063 tracks actual execution.
+
+### JH-071 — Reconcile the deployed workspace
+
+The reproduced December 10 handler matched the active Worker JavaScript module after newline normalization. The runtime differences from GitHub revision `503e7ec` were the entry point, workspace handler, stylesheet and browser script. The December 11 release is tagged with local Git revision `0512978`, which captures those sources and discovery. Cloudflare reused both static assets. The signed-in Queue and History loaded after rollout.
 
 ### JH-012 and JH-011 — Approved board discovery in source
 
