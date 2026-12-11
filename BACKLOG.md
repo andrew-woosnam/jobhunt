@@ -6,12 +6,11 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-012 | Gate discovery on explicit employer approval | Select only explicitly approved employers with a verified ATS board. Exercise approved, excluded and undecided cases, including a decision changed before persistence. Preserve existing queue membership and human decisions. Apply the preparation gate with JH-029. |
-| JH-011 | Ingest new postings from approved employers | Start with one verified Ashby or Greenhouse board. In a bounded pass, persist a new posting pending evaluation and deduplicate by stable ATS identity across queue and history, including URL variants. Rerunning adds zero duplicates and preserves existing drafts, overrides and applications. Reuse JH-044 adapters, validate board completeness and isolate board failures. Depends on the JH-012 discovery gate. |
+| JH-067 | Enable the first discovery schedule | After JH-071 release reconciliation, apply migration 0010, enroll a verified board for an explicitly approved employer, deploy the matching Worker and configure its native Cron Trigger during an authorized rollout. Verify trigger selection and measure CPU and row usage. Observe actual runs under JH-063. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
-**Release reconciliation (JH-071).** Before the next Worker release, identify the December 10 deployed version and reconcile its source and static assets with the GitHub revision. Record the matching revision or the exact outstanding differences. The deployed History control was observed under JH-069. The working checkout contains unpublished changes.
+**Release reconciliation (JH-071).** Before the next Worker release, identify the December 10 deployed version and reconcile its source and static assets with the GitHub revision. Record the matching revision or the exact outstanding differences. The deployed History control was observed under JH-069. The active version was confirmed on December 11 at 100% traffic with the JH-069 release message. Its metadata has no Git revision. Reconcile the existing workspace handler and browser assets before deploying discovery.
 
 ## Next
 
@@ -21,7 +20,6 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-067 | Schedule the bounded discovery handler | After JH-011, configure a native Cron Trigger in the existing Worker for discovery and verify handler selection. Other handlers can be added as they are ready. |
 | JH-063 | Verify unattended deterministic execution | Observe successive actual discovery runs. Record boards checked, listings added, duplicates skipped and per-board failures. Verify bounded progress, safe repeats and recovery. Repeat this check for each subsequently enabled handler. Depends on JH-067 for the handler under test. |
 | JH-045 | Verify availability using the shared board fetch | Reuse the JH-001/JH-044 logic and JH-011 board results. Record verified availability dates. A confirmed closure moves an active posting out of the queue while preserving application history. Ambiguous or unsupported results preserve the listing. Compare a dry run with representative postings. Schedule and observe the handler under JH-067/JH-063. |
 | JH-046 | Retire redundant AI availability checks | After JH-045 and its unattended verification under JH-063, remove only demonstrably replaced checks from the existing AI workflow. Preserve unsupported/ambiguous fallback and unrelated responsibilities; verify task configuration and handoff. No live task edits authorized by this backlog. |
@@ -112,6 +110,10 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-012 and JH-011 — Approved board discovery in source
+
+Verified on isolated local D1. Migration 0010 records verified boards and keeps newly discovered postings pending evaluation. The Worker checks explicit employer approval before fetching and again before persistence. It rotates boards, validates the complete Ashby or Greenhouse snapshot, skips tracked postings across queue and history, and inserts up to 12 new identities per pass. Synthetic tests cover repeat and overlapping runs, URL variants, approval changes, failure isolation and the scheduled entry point. JH-029 retains the suitability and preparation gate. Production enrollment, deployment and scheduling remain JH-067. Unattended evidence remains JH-063.
 
 ### JH-070 — Remove the confirmed production sample
 

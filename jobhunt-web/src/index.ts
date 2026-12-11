@@ -1,3 +1,4 @@
+import { discoverApprovedBoard } from './discovery';
 interface Listing {
   id: number;
   field_count: number | null;
@@ -177,6 +178,9 @@ const listingFields = `SELECT l.id, c.name AS company, l.title, l.apply_url,
 const listingTables = "FROM listings l JOIN companies c ON c.id = l.company_id";
 
 export default {
+    async scheduled(_event, env) {
+        console.info('ATS discovery', await discoverApprovedBoard(env.DB));
+    },
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     const action = /^\/listings\/([1-9]\d*)\/(apply|close|status)$/.exec(path);

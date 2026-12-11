@@ -46,7 +46,7 @@ The user confirms Cloudflare Access protects the existing deployed Worker. This 
 
 ## Intended workflow
 
-The next delivery is approved-employer ATS ingestion (JH-012/JH-011), followed by native scheduling and observed unattended discovery (JH-067/JH-063). Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
+Approved-employer ATS ingestion (JH-012/JH-011) is implemented in source. The next operational steps are board enrollment, Worker rollout and native scheduling (JH-067), followed by observation of unattended runs (JH-063). Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
 
 At runtime, discovery begins with human-approved employers. Newly ingested postings await filtering and fit evaluation before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
 
@@ -68,7 +68,7 @@ Migration `0004_listing_metadata.sql` adds nullable nonnegative salary bounds an
 
 Migrations `0005_application_forms.sql` and `0006_question_metadata.sql` store retrieval outcomes and question type, required flag, instructions and options (JSON-encoded array TEXT when known). `application_forms.field_count` is authoritative; migration `0008_authoritative_field_count.sql` removes the deprecated `listings.retrieved_field_count` and queue coverage reads only the form record. The bounded JH-025 retrieval consumer writes form/question metadata; scheduling and downstream automation integration remain outstanding.
 
-`jobhunt-web/src/form-retrieval.ts` ports the legacy Ashby GraphQL and Greenhouse form adapters. `retrieveForm(url)` returns normalized questions (stable ID, title, type, required flag, HTML description and option objects), or `null` for an unsupported URL. HTTP, network, invalid JSON and malformed form responses reject rather than produce partial questions; duplicate/empty question identities also reject. Ashby hidden/deactivated fields and archived options are excluded; Greenhouse composite fields retain their joined identities/types and combined options. Explicit empty forms return an empty array. The optional request function supports sanitized fixture tests. The adapter is integrated with D1 through the explicit batch function below; the running Worker has no retrieval route or scheduled handler.
+`jobhunt-web/src/form-retrieval.ts` ports the legacy Ashby GraphQL and Greenhouse form adapters. `retrieveForm(url)` returns normalized questions (stable ID, title, type, required flag, HTML description and option objects), or `null` for an unsupported URL. HTTP, network, invalid JSON and malformed form responses reject rather than produce partial questions; duplicate/empty question identities also reject. Ashby hidden/deactivated fields and archived options are excluded; Greenhouse composite fields retain their joined identities/types and combined options. Explicit empty forms return an empty array. The optional request function supports sanitized fixture tests. The adapter is integrated with D1 through the explicit batch function below; form retrieval still awaits a scheduled consumer.
 
 All temporal storage uses ISO 8601 TEXT: `_on` is a calendar date and `_at` a UTC timestamp. Historical date-only evidence must retain date precision. Do not invent source precision; new timestamp writes use UTC with `Z`. Existing applied migration filenames and SQL are retained.
 
@@ -120,11 +120,19 @@ AI workflow instructions are being piloted as version-controlled Markdown in [`p
 
 ## Project status and cutover criteria
 
-JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. ATS listing ingestion, scheduled retrieval and the D1 drafting handoff remain open.
+JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. Board ingestion has a locally verified scheduled handler. Production scheduling, form retrieval dispatch and the D1 drafting handoff remain open.
 
 The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
 See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
+
+### Approved-employer discovery (JH-012/JH-011)
+
+Migration `0010_approved_board_discovery.sql` adds `discovery_boards` and `discovered_postings`. Enroll a board by recording its verified ATS provider (`ashby` or `greenhouse`), board token and company ID. Enrollment is private operational data. The Worker selects only boards whose company has `approved = 1` and rechecks that mapping after the network request.
+
+Each scheduled event attempts one board in least-recently-attempted order. A pass validates the complete response and inserts up to 12 new published postings. The pending inbox retains employer, posting identity, application link, title, location when available and discovery time. Existing listings across queue and history are matched by hosted ATS URL variants or the exact published application link. JH-029 tracks the handoff from evaluation to preparation.
+
+Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point against synthetic local D1. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Production requires the compatible migration and Worker, a verified board mapping and a Cron Trigger. The checked-in Wrangler configuration has no trigger. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)
 
