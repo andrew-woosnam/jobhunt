@@ -66,7 +66,7 @@ The Worker serves the Queue and History workspace on `/` and `/history`, with di
 
 Migration `0003_company_metadata.sql` adds employer descriptions and nullable approval (unknown, excluded or approved). It does not infer approval from existing records or introduce an eligibility consumer.
 
-Migration `0004_listing_metadata.sql` adds nullable nonnegative salary bounds and `last_checked_at` (ISO 8601 UTC TEXT). Filtering and availability automation are not introduced by this schema change.
+Migration `0004_listing_metadata.sql` adds nullable nonnegative salary bounds and `last_checked_at` (ISO 8601 UTC TEXT). The workspace displays recorded ranges and distinguishes missing values from invalid ones. JH-068 recovered and verified missing D1 ranges from the legacy tracker in a one-time repair. JH-029 tracks capture for future listings.
 
 Migrations `0005_application_forms.sql` and `0006_question_metadata.sql` store retrieval outcomes and question type, required flag, instructions and options (JSON-encoded array TEXT when known). `application_forms.field_count` is authoritative; migration `0008_authoritative_field_count.sql` removes the deprecated `listings.retrieved_field_count` and queue coverage reads only the form record. The bounded JH-025 retrieval consumer writes form/question metadata; scheduling and downstream automation integration remain outstanding.
 

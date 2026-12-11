@@ -14,6 +14,7 @@ export default defineConfig({
 					TEST_MIGRATIONS: await readD1Migrations("./migrations"),
 					TEST_PREFLIGHT_QUERIES: readQueries("preflight-field-count"),
 					TEST_INTEGRITY_QUERIES: readQueries("verify-integrity"),
+					TEST_SALARY_REPAIR: readQueries("repair-missing-salary")[0],
 				},
 			},
 			wrangler: { configPath: "./wrangler.jsonc" },
