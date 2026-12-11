@@ -1,0 +1,8 @@
+const fs=require('node:fs');
+const p=fs.readFileSync('../docs/ux/prototype.html','utf8');
+const source=p.slice(p.indexOf('const questions='),p.indexOf('const statusList='));
+const fixtures=new Function(source+';return fixtures')();
+const quote=v=>v===null?'NULL':typeof v==='number'?String(v):"'"+String(v).replaceAll("'","''")+"'";
+const sql=[];
+for(const j of fixtures){let n=j.qs?.length??null,m=j.salary.match(/\$(\d+)k.\$(\d+)k/);sql.push(`INSERT INTO companies(id,name,approved,description) VALUES(${j.id},${quote(j.co)},${j.id<4?1:'NULL'},'Synthetic employer description');`);sql.push(`INSERT INTO listings(id,company_id,title,apply_url,assessed_fit,salary_min,salary_max,notes,fit_reason,closed_on,dismissed_on) VALUES(${[j.id,j.id,j.role,'https://example.com/apply/'+j.id,j.fit==='High'?'Strong':'Good',m?+m[1]*1000:null,m?+m[2]*1000:null,j.description,j.rationale,j.status==='Closed'?'2026-11-29':null,j.status==='Dismissed'?'2026-11-28':null].map(quote).join(',')});`);if(n!==null){sql.push(`INSERT INTO application_forms(listing_id,status,field_count) VALUES(${j.id},'Retrieved',${n});`);for(const [i,q] of j.qs.entries())sql.push(`INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer,type,required,disposition) VALUES(${[j.id,'q'+i,i,q.question,q.answer,'textarea',1,'Needs Input'].map(quote).join(',')});`)}if(!['Open','Closed','Dismissed'].includes(j.status))sql.push(`INSERT INTO applications(listing_id,status,applied_on) VALUES(${j.id},${quote(j.status)},'2026-11-24');`)}
+fs.mkdirSync('test/fixtures',{recursive:true});fs.writeFileSync('test/fixtures/ux-preview.sql',sql.join('\n')+'\n');

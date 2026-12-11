@@ -1,0 +1,380 @@
+﻿const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const base = process.env.UX_PREVIEW_URL || 'http://127.0.0.1:8787';
+assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'Only local previews may be tested');
+const output = path.resolve(__dirname, '../../docs/ux/verification');
+const checks = [];
+const check = (label, test) => {
+	assert.ok(test, label);
+	checks.push(label);
+};
+(async () => {
+	const browser = await chromium.launch();
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+	const page = await context.newPage();
+	const errors = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	const data = async () => {
+		const r = await page.request.get(base + '/api/workspace');
+		assert.equal(r.status(), 200);
+		return r.json();
+	};
+	const initial = await data();
+	check(
+		'Synthetic local fixture guard',
+		initial.listings.length === 16 && initial.listings.every((r) => r.apply_url.startsWith('https://example.com/apply/')),
+	);
+	const row = (id) => page.locator(`[data-job="${id}"]`);
+	const selected = () => page.locator('.job.selected').getAttribute('data-job');
+	const settled = () =>
+		page.waitForFunction(() => !document.querySelector('#main[aria-busy="true"]') && document.querySelector('.workspace'));
+	const toast = (label) => page.locator('#toast').filter({ hasText: label }).waitFor({ state: 'visible' });
+	const undo = async () => {
+		await page.locator('#toast button').click();
+		await toast('Change undone');
+	};
+	const confirm = () => page.locator('#confirm-modal').click();
+	await page.goto(base);
+	await settled();
+	check(
+		'Balanced priority covers ready, small effort, incomplete and unavailable forms',
+		JSON.stringify(await page.locator('.job').evaluateAll((a) => a.map((x) => Number(x.dataset.job)))) ===
+			JSON.stringify([5, 1, 3, 2, 8, 10, 6, 7, 9, 4]),
+	);
+	await page.getByRole('button', { name: 'Filter jobs', exact: true }).click();
+	await page.locator('[data-qfilter="Ready to apply"]').check();
+	await page.locator('[data-qfilter="Strong fit only"]').check();
+	await page.getByRole('button', { name: 'Filter jobs', exact: true }).click();
+	await page.getByRole('searchbox').fill('Tailscale');
+	check('Combined search and filters', (await page.locator('.job').count()) === 1);
+	await page.locator('[data-qmenu="sort"]').click();
+	await page.locator('[data-qsort="ceiling"]').click();
+	check('Sort selection persisted', (await page.locator('[data-qmenu="sort"]').getAttribute('title')) === 'Sort: Highest salary ceiling');
+	await page.locator('[data-remove-filter="Ready to apply"]').click();
+	await page.locator('[data-remove-filter="Strong fit only"]').click();
+	await page.getByRole('searchbox').fill('');
+	await page.locator('[data-qmenu="sort"]').click();
+	await page.locator('[data-qsort="priority"]').click();
+	await row(2).click();
+	check('First unanswered question expanded', (await page.locator('[data-question="3"]').getAttribute('aria-expanded')) === 'true');
+	await page.locator('#answer-3').fill('Synthetic saved UX answer');
+	await page.getByRole('tab', { name: 'Fit', exact: true }).click();
+	await page.getByRole('tab', { name: 'Application', exact: true }).click();
+	check('Unsaved editor survives tab changes', (await page.locator('#answer-3').inputValue()) === 'Synthetic saved UX answer');
+	await page.locator('[data-save="3"]').click();
+	await toast('Answer saved');
+	let saved = await data();
+	check(
+		'Answer persisted to actual local D1',
+		saved.questions.find((q) => q.listing_id === 2 && q.position === 3).draft_answer === 'Synthetic saved UX answer',
+	);
+	check(
+		'Readiness reflects persisted save',
+		(await row(2).locator('.strip').getAttribute('aria-label')) === '4 of 5 answers drafted; 1 remaining',
+	);
+	await page.locator('[data-copy="3"]').click();
+	await toast('Answer copied');
+	check('Clipboard contains draft', (await page.evaluate(() => navigator.clipboard.readText())) === 'Synthetic saved UX answer');
+	await page.locator('#answer-3').fill('');
+	await page.locator('[data-save="3"]').click();
+	await toast('Answer saved');
+	await row(1).click();
+	await page.getByRole('button', { name: 'Mark as applied', exact: true }).click();
+	await page.locator('#applied-date').fill('2026-12-08');
+	await confirm();
+	await toast('Tailscale: applied');
+	check('Automatic progression selects another eligible listing', (await selected()) === '3');
+	check('Applied date persisted', (await data()).listings.find((r) => r.id === 1).applied_on === '2026-12-08');
+	await undo();
+	check('Undo restores unapplied state in D1', (await data()).listings.find((r) => r.id === 1).status === null);
+	for (const action of ['closed', 'dismissed']) {
+		await row(2).click();
+		await page.getByRole('button', { name: 'More actions', exact: true }).click();
+		await page.locator(`[data-action="${action}"]`).click();
+		await confirm();
+		await toast(action === 'closed' ? 'posting closed' : 'dismissed');
+		const record = (await data()).listings.find((r) => r.id === 2);
+		check(
+			action + ' persisted independently',
+			record[action === 'closed' ? 'closed_at' : 'dismissed_at'] !== null && record.status === null,
+		);
+		await undo();
+	}
+	await row(5).click();
+	check(
+		'Zero-question forms default to Description',
+		(await page.getByRole('tab', { name: 'Description' }).getAttribute('aria-selected')) === 'true',
+	);
+	await page.getByRole('tab', { name: 'Application', exact: true }).click();
+	check(
+		'Verified empty form has distinct state',
+		await page
+			.locator('#detail')
+			.textContent()
+			.then((s) => s.includes('No additional application questions')),
+	);
+	await row(9).click();
+	check(
+		'Unavailable form defaults to Description',
+		(await page.getByRole('tab', { name: 'Description' }).getAttribute('aria-selected')) === 'true',
+	);
+	check('An empty salary record is labeled not recorded', (await row(9).locator('.salary-lane').getAttribute('aria-label')) === 'Salary not recorded');
+	await page.locator('[data-qmenu="filter"]').click();
+	await page.locator('[data-qfilter="Salary unavailable"]').check();
+	check('Salary filter finds records without usable bounds', (await page.locator('.job').count()) === 1 && (await row(9).count()) === 1);
+	await page.locator('[data-qfilter="Salary unavailable"]').uncheck();
+	await page.locator('[data-qmenu="filter"]').click();
+	await page.locator('[data-nav="history"]').click();
+	await row(11).click();
+	await page.getByRole('button', { name: 'More actions', exact: true }).click();
+	await page.getByRole('button', { name: 'Mark as unapplied', exact: true }).click();
+	await confirm();
+	await toast('marked as unapplied');
+	check('History correction removes the application and returns an open listing to Queue',
+		(await data()).listings.find((r) => r.id === 11).status === null && (await row(11).count()) === 0);
+	await undo();
+	check('Undo restores the historical status and application date',
+		(await data()).listings.find((r) => r.id === 11).applied_on === initial.listings.find((r) => r.id === 11).applied_on);
+	await page.locator('#change-status').selectOption('Interviewing');
+	await confirm();
+	await toast('interviewing');
+	check(
+		'History lifecycle persists without closure',
+		(await data()).listings.find((r) => r.id === 11).status === 'Interviewing' &&
+			(await data()).listings.find((r) => r.id === 11).closed_at === null,
+	);
+	await undo();
+	await page.getByRole('button', { name: 'More actions', exact: true }).click();
+	await page.locator('[data-action="posting"]').click();
+	await confirm();
+	await toast('posting closed');
+	check('Posting closure preserves application outcome', (await data()).listings.find((r) => r.id === 11).status === 'Applied');
+	await undo();
+	await page.locator('[data-status-filter="Applied"]').click();
+	check(
+		'History status toggles independently',
+		(await row(11).count()) === 0 && (await page.locator('[data-status-filter="Interviewing"]').getAttribute('aria-pressed')) === 'true',
+	);
+	await page.locator('[data-action="reset-filters"]').click();
+	await page.getByRole('button', { name: 'Settings', exact: true }).click();
+	await page.locator('#screening').click();
+	await page.locator('#profile-company').selectOption('1');
+	await page.locator('[name="approved"]').selectOption('0');
+	await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await toast('Company decision saved');
+	check('Company exclusion persists on existing record', (await data()).companies.find((c) => c.id === 1).approved === 0);
+	await page.getByRole('button', { name: 'Settings', exact: true }).click();
+	await page.locator('#screening').click();
+	await page.locator('#profile-company').selectOption('1');
+	await page.locator('[name="approved"]').selectOption('1');
+	await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+	await toast('Company decision saved');
+	await page.locator('[data-nav="queue"]').click();
+	const divider = page.getByRole('separator');
+	await divider.focus();
+	await page.keyboard.press('ArrowRight');
+	check('Keyboard pane resizing', (await divider.getAttribute('aria-valuenow')) === '34');
+	await page.reload();
+	await settled();
+	check('Pane width remembered', (await divider.getAttribute('aria-valuenow')) === '34');
+	await divider.dblclick();
+	check('Pane reset', (await divider.getAttribute('aria-valuenow')) === '32');
+
+	await page.locator('[data-nav="queue"]').click();
+	await page.getByRole('searchbox').fill('Tailscale');
+	await page.goto(base + '/listings/2');
+	await settled();
+	check('Direct link opens the requested listing despite saved search', (await page.locator('#detail h2').textContent()) === 'Temporal');
+	await page.getByRole('searchbox').fill('');
+	await row(2).click();
+	await page.getByRole('tab', { name: 'Application', exact: true }).focus();
+	await page.keyboard.press('ArrowRight');
+	check(
+		'Keyboard moves between detail tabs',
+		(await page.getByRole('tab', { name: 'Description' }).getAttribute('aria-selected')) === 'true',
+	);
+	await page.keyboard.press('ArrowLeft');
+	await page.locator('#answer-3').fill('Older unsaved browser edit');
+	const question = initial.questions.find((q) => q.listing_id === 2 && q.position === 3);
+	const writeDraft = (before, after) =>
+		page.request.post(base + '/api/workspace/change', {
+			headers: { Origin: base },
+			data: { kind: 'question', id: question.id, before: { draft_answer: before }, after: { draft_answer: after } },
+		});
+	assert.equal((await writeDraft(question.draft_answer, 'Newer draft from another editor')).status(), 200);
+	await row(1).click();
+	await page.getByRole('button', { name: 'Mark as applied', exact: true }).click();
+	await confirm();
+	await toast('Tailscale: applied');
+	await undo();
+	await row(2).click();
+	await page.locator('[data-question="3"]').click();
+	check('Workspace refresh preserves an unsaved edit', (await page.locator('#answer-3').inputValue()) === 'Older unsaved browser edit');
+	await page.locator('[data-save="3"]').click();
+	await toast('Record changed');
+	check(
+		'Refreshed stale editor cannot overwrite the newer draft',
+		(await data()).questions.find((q) => q.id === question.id).draft_answer === 'Newer draft from another editor',
+	);
+	await page.locator('#answer-3').fill('Newer draft from another editor');
+	assert.equal((await writeDraft('Newer draft from another editor', question.draft_answer)).status(), 200);
+	await page.goto(base);
+	await settled();
+	const pane = await divider.boundingBox();
+	await page.mouse.move(pane.x + pane.width / 2, pane.y + 100);
+	await page.mouse.down();
+	await page.mouse.move(pane.x + 80, pane.y + 100, { steps: 8 });
+	await page.mouse.up();
+	check('Pointer drags pane divider', Number(await divider.getAttribute('aria-valuenow')) > 32);
+	await divider.dblclick();
+	const big = await context.newPage();
+	const tall = structuredClone(initial);
+	for (let i = 101; i < 140; i++) tall.listings.push({ ...tall.listings[8], id: i });
+	tall.listings[1].notes = 'Synthetic wrapped listing notes.\n'.repeat(100);
+	await big.route('**/api/workspace', (r) => r.fulfill({ json: tall }));
+	await big.goto(base + '/#queue/2');
+	await big.getByRole('tab', { name: 'Description' }).click();
+	check(
+		'Panes scroll independently',
+		await big.evaluate(() => {
+			const list = document.getElementById('list'),
+				detail = document.getElementById('detail-scroll');
+			list.scrollTop = 200;
+			const first = list.scrollTop > 0 && detail.scrollTop === 0;
+			detail.scrollTop = 200;
+			return first && detail.scrollTop > 0 && list.scrollTop === 200;
+		}),
+	);
+	await big.close();
+	for (const [name, width, height] of [
+		['desktop', 1440, 900],
+		['laptop', 1280, 800],
+		['mobile', 390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		if (name === 'mobile') await page.evaluate(() => sessionStorage.removeItem('jobhunt-view'));
+		await page.goto(base + (name === 'mobile' ? '' : '/#queue/1'));
+		await settled();
+		await page.mouse.click(2, 2);
+		await page.screenshot({ path: path.join(output, `implementation-${name}.png`) });
+		await row(2).click();
+		await page.screenshot({ path: path.join(output, `implementation-${name}-detail.png`) });
+		check(name + ' no horizontal overflow', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+		if (name === 'mobile') {
+			check('Mobile detail replaces queue', (await page.locator('.queue').isHidden()) && (await page.locator('.detail').isVisible()));
+			await page.locator('[data-action="back"]').click();
+			check('Mobile back restores queue', (await page.locator('.queue').isVisible()) && (await page.locator('.detail').isHidden()));
+		}
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(base + '/#queue/1');
+	await settled();
+	await page.mouse.click(2, 2);
+	await page.screenshot({ path: path.join(output, 'implementation-desktop-selected.png') });
+	await page.locator('[data-qmenu="filter"]').click();
+	await page.locator('[data-qfilter="Ready to apply"]').check();
+	await page.locator('[data-qfilter="Strong fit only"]').check();
+	await page.mouse.click(2, 2);
+	await page.locator('[data-qmenu="filter"]').click();
+	await page.screenshot({ path: path.join(output, 'implementation-filters.png') });
+	await page.locator('[data-nav="history"]').click();
+	await row(11).click();
+	await page.screenshot({ path: path.join(output, 'implementation-history.png') });
+	await page.getByRole('button', { name: 'Settings', exact: true }).click();
+	await page.locator('#screening').click();
+	await page.screenshot({ path: path.join(output, 'implementation-settings.png') });
+	await page.keyboard.press('Escape');
+	const edge = await context.newPage();
+	const edgeData = structuredClone(initial);
+	edgeData.listings[0].salary_max = 5000000;
+	edgeData.listings[1].salary_min = null;
+	edgeData.listings[1].salary_max = 0;
+	edgeData.listings[2].salary_min = edgeData.listings[2].salary_max + 1;
+	edgeData.listings[0].title = '<img src=x onerror="window.injected=true">';
+	edgeData.listings[10].status = '\"><img src=x onerror="window.injected=true">';
+	await edge.route('**/api/workspace', (r) => r.fulfill({ json: edgeData }));
+	await edge.goto(base);
+	await edge.locator('.job').first().waitFor();
+	const outlier = edge.locator('[data-job="1"] .salary-fill');
+	check('An explicit zero still produces a one-sided bound', (await edge.locator('[data-job="2"] .salary-point').count()) === 1);
+	check('A reversed range is flagged for review and excluded from the scale', (await edge.locator('[data-job="3"] .salary-lane').getAttribute('aria-label')) === 'Salary needs review' && (await edge.locator('[data-job="3"] .salary-fill').count()) === 0);
+	check('Outlier salary remains within shared scale', await outlier.getAttribute('style').then((s) => s.includes('width:96.4%')));
+	let trace = await outlier.getAttribute('style');
+	await edge.getByRole('searchbox').fill('Tailscale');
+	check('Salary scale stable during filtering', (await outlier.getAttribute('style')) === trace);
+	await edge.getByRole('searchbox').fill('');
+	await edge.locator('[data-nav="history"]').click();
+	check('Untrusted custom statuses escaped', (await edge.locator('.history-tools img').count()) === 0);
+	await edge.locator('[data-nav="queue"]').click();
+	await edge.locator('[data-job="1"]').click();
+	check('Untrusted titles escaped', (await edge.locator('#detail img').count()) === 0 && (await edge.evaluate(() => !window.injected)));
+	await edge.getByRole('searchbox').fill('zz no result');
+	check('Empty state', (await edge.locator('#list').textContent()) === 'No matching listings');
+	await edge.unroute('**/api/workspace');
+	let respond;
+	const waiting = new Promise((resolve) => {
+		respond = resolve;
+	});
+	await edge.route('**/api/workspace', async (r) => {
+		await waiting;
+		await r.fulfill({ status: 503, body: 'Unavailable' });
+	});
+	await edge.goto(base);
+	check('Loading status is visible while data is pending', await edge.locator('#main[aria-busy="true"]').getByRole('status').isVisible());
+	respond();
+	await edge.getByRole('button', { name: 'Retry', exact: true }).waitFor();
+	check(
+		'Load error has real retry',
+		await edge
+			.locator('[role="alert"]')
+			.textContent()
+			.then((t) => t.includes('503')),
+	);
+	await edge.unroute('**/api/workspace');
+	await edge.getByRole('button', { name: 'Retry', exact: true }).click();
+	await edge.locator('.workspace').waitFor();
+
+	const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	const referenceUrl = pathToFileURL(path.resolve(output, '../prototype.html')).href;
+	for (const [name, width, height] of [
+		['desktop', 1440, 900],
+		['laptop', 1280, 800],
+		['mobile', 390, 844],
+	]) {
+		await reference.setViewportSize({ width, height });
+		await reference.goto(referenceUrl);
+		await reference.locator('.job').first().waitFor();
+		await reference.screenshot({ path: path.join(output, 'reference-' + name + '.png') });
+		await reference.locator('[data-job="2"]').click();
+		await reference.screenshot({ path: path.join(output, 'reference-' + name + '-detail.png') });
+	}
+	await reference.setViewportSize({ width: 1440, height: 900 });
+	await reference.goto(referenceUrl);
+	await reference.locator('[data-qmenu="filter"]').click();
+	await reference.locator('[data-qfilter="Ready to apply"]').check();
+	await reference.locator('[data-qfilter="Strong fit only"]').check();
+	await reference.screenshot({ path: path.join(output, 'reference-filters.png') });
+	await reference.locator('[data-nav="history"]').click();
+	await reference.locator('[data-job="11"]').click();
+	await reference.screenshot({ path: path.join(output, 'reference-history.png') });
+	await reference.locator('#preferences').click();
+	await reference.locator('#screening').click();
+	await reference.screenshot({ path: path.join(output, 'reference-settings.png') });
+	const after = await data();
+	check(
+		'Workflow tests restored synthetic application and draft records',
+		JSON.stringify(after.listings) === JSON.stringify(initial.listings) &&
+			JSON.stringify(after.questions) === JSON.stringify(initial.questions) &&
+			JSON.stringify(after.companies) === JSON.stringify(initial.companies),
+	);
+	check('No browser runtime errors', errors.length === 0);
+	fs.writeFileSync(path.join(output, 'functional-results.json'), JSON.stringify({ checks, errors }, null, 2));
+	console.log(`${checks.length} browser checks passed`);
+	await browser.close();
+})().catch((e) => {
+	console.error(e);
+	process.exit(1);
+});

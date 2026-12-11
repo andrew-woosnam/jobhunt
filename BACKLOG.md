@@ -52,7 +52,7 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-062 | Minimal company management UI | View/add/edit companies and explicit approval in the existing authenticated Worker UI, preserving decisions and rejecting stale writes. Verify consumer handoff under JH-012. No separate frontend infrastructure. |
+| JH-062 | Minimal company management UI | View and edit existing employer records and nullable approval are implemented and verified with synthetic local D1 and Chromium (2026-12-10). Company creation remains open. Verify consumer handoff under JH-012. |
 | JH-064 | Audit operations required to eliminate Sheets | Compare actual manual operations with Worker coverage: company/listing creation and edits, fit overrides, dismissal, notes, materials, questions/drafts and lifecycle bookkeeping. Record tested coverage and concrete gaps as independently scoped work, without assuming a visible control or schema means complete workflow coverage. Cutover requires every necessary operation without Sheets. |
 
 ### 6. Private reusable candidate context
@@ -90,7 +90,7 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 | JH-018 | Scheduled refresh | Cron configuration is JH-067, unattended verification is JH-063 and availability is JH-045. |
 | JH-019 | Measurement | Informal quality/time/friction findings under JH-027. |
 | JH-023 | Dedicated database | No longer parked: D1 schema/query/form storage implemented JH-048/JH-053 through JH-059; private backfill user-verified. Consumer migration and final authority cutover remain outstanding. |
-| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. The December 10 release was observed in production. JH-071 tracks its source revision. Company UI/manual coverage remain JH-062/JH-064. |
+| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. Approved Queue and History redesign implemented and verified locally in Chromium at desktop, laptop and mobile sizes (2026-12-10). The December 10 deployment and read-only History check are recorded under JH-069. Source reconciliation is JH-071. Company creation and manual coverage remain JH-062/JH-064. See [UX verification](docs/ux/PLAN.md). |
 
 JH-001/JH-044 remain completed legacy source milestones; Worker replacements are JH-045/JH-011. Material posting-change detection remains deferred unless stale research becomes a demonstrated problem.
 

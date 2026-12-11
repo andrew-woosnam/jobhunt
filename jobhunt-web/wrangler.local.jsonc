@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jobhunt-web",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jobhunt",
+      "database_id": "034ec643-063b-471d-ada6-3ce1d4215e41",
+      "remote": false
+    }
+  ],
+  "assets": { "directory": "./public" }
+}
