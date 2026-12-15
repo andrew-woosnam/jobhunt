@@ -17,7 +17,8 @@ export default defineConfig({
 					TEST_SALARY_REPAIR: readQueries("repair-missing-salary")[0],
 				},
 			},
-			wrangler: { configPath: "./wrangler.jsonc" },
+			// Pinned workerd 2026-11-29 predates fetch_redirect_error. Board requests are mocked.
+			wrangler: { configPath: "./wrangler.local.jsonc" },
 		}),
 	],
 });
