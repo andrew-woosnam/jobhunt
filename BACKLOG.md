@@ -27,8 +27,12 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-030 | Screen obvious role mismatches | Use deterministic rules before AI evaluation. Keep uncertain roles eligible for judgment and preserve overrides. Persist outcomes and reasons in D1. Verify clear exclusions, ambiguous titles and repeat runs that skip unchanged postings. Depends on JH-011. |
+| JH-030 | Screen obvious role mismatches (in progress) | Use deterministic rules before AI evaluation. Keep uncertain roles eligible for judgment and preserve overrides. Persist outcomes and reasons in D1. Verify clear exclusions, ambiguous titles and repeat runs that skip unchanged postings. Depends on JH-011. |
 | JH-060 | Classify routine questions deterministically | Use conservative ordinary-code rules for clear routine fields; unknown/substantive questions remain unresolved for drafting or human input. Preserve drafts, manual dispositions and applicant decisions; never infer candidate-specific answers or complete coverage from missing evidence. Verify false-positive-sensitive sanitized fixtures and repeat runs. Depends on JH-025; reuse JH-041 disposition semantics. |
+
+**JH-030 progress (2026-12-15).** Standalone [title screening](jobhunt-web/src/title-screening.ts) returns retain or exclude with a stable exclusion reason. It checks explicit early-career labels across the title and management (including account managers), sales, presales and sales engineering in the leading role segment. Technical leadership and ambiguous titles remain eligible. Local verification passed 59 new synthetic cases within 197 Worker tests, three SQLite checks, both TypeScript checks and the legacy availability fixtures.
+
+**JH-030 private snapshot replay.** Of 3,608 postings, the original three rules excluded 1,622 (44.96%). Presales and sales engineering accounted for all 48 additional exclusions, bringing the total to 1,670 (46.29%). All 43 Software Engineer II/III or 2/3 postings remained eligible. D1 persistence, override handling, skipping unchanged postings and use before assessment remain open. No operational integration or deployment.
 
 ### 3. Prove scheduled ChatGPT access in parallel
 
