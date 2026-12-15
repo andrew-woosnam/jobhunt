@@ -8,7 +8,7 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and compare successive runs for bounded progress, unique identities and preserved queue and history. Check whether each eligible board refreshes successfully within 24 hours. Record failures separately from fixture coverage. |
+| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and compare successive runs for bounded progress, unique identities and preserved queue and history. Check whether each eligible board refreshes successfully within 24 hours. Record failures separately from fixture coverage. Measure CPU and D1 row usage on larger boards after any authorized rollout of JH-072/JH-073. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
@@ -20,7 +20,6 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-073 | Handle larger valid board responses | Reproduce a complete response above 512 KiB with a synthetic fixture. Verify a bounded increase against Worker limits and test that oversized or incomplete snapshots still produce no writes. |
 | JH-045 | Verify availability using the shared board fetch | Reuse the JH-001/JH-044 logic and JH-011 board results. Record verified availability dates. A confirmed closure moves an active posting out of the queue while preserving application history. Ambiguous or unsupported results preserve the listing. Compare a dry run with representative postings. Schedule and observe the handler under JH-067/JH-063. |
 | JH-046 | Retire redundant AI availability checks | After JH-045 and its unattended verification under JH-063, remove only demonstrably replaced checks from the existing AI workflow. Preserve unsupported/ambiguous fallback and unrelated responsibilities; verify task configuration and handoff. No live task edits authorized by this backlog. |
 
@@ -114,7 +113,11 @@ Defer additional ATS providers and configurable screening criteria until observe
 
 ### JH-072 — Normalize valid posting URL variants
 
-Verified locally on 2026-12-15. Ashby `/application` links and two verified Greenhouse HTTP templates now yield HTTPS application links. Synthetic D1 tests cover equivalent tracked URLs, repeated discovery and rejection of unsafe links and conflicting identities.
+Verified locally on 2026-12-15. Ashby `/application` links and two verified Greenhouse HTTP templates now yield HTTPS application links. Synthetic D1 tests cover equivalent tracked URLs, repeated discovery and rejection of unsafe links and conflicting identities. Public board findings are in the [journal](JOURNAL.md#2026-12-15---jh-072jh-073-public-board-validation).
+
+### JH-073 — Handle larger valid board responses
+
+Verified in source on 2026-12-15. All six public snapshots rejected at 512 KiB passed with the 2 MiB limit and unchanged 500-job cap. Local D1 tests accept an exact-limit snapshot and reject an extra streamed byte, an oversized normalized binding and incomplete snapshots without inserting postings. Production CPU and row usage remain unverified under JH-063.
 
 ### JH-067 — Enable discovery for one approved board
 

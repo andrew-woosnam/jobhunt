@@ -275,3 +275,11 @@ Claims recheck current queue membership and URL and clear superseded checked_on 
 ## 2026-12-10 - JH-068 salary backfill reconciliation
 
 Exact posting URL reconciliation found 30 missing D1 salary ranges with intact values in the legacy tracker. The authorized data-only repair filled both bounds for those records in one guarded statement. Remote read-back confirmed all 30 ranges and preserved the posting URLs and salary fields for the other 19 records, including all 12 existing ranges. Seven listings still lack both bounds and had no matching range to transfer. Ongoing capture remains part of JH-029.
+
+## 2026-12-15 - JH-072/JH-073 public board validation
+
+Local requests reproduced the 12 reported outcomes. Six complete boards exceeded 512 KiB (544,222–1,713,965 bytes, 26–449 jobs). The four Ashby boards in that group also used the same `/application` suffix as DuckDuckGo. Greenhouse hosted links sampled for CircleCI and Squarespace redirected to HTTP. Their HTTPS equivalents returned 200, so only those exact board and posting URL patterns qualify for an upgrade. Fresh requests through the revised adapter returned unique IDs and HTTPS links on all nine boards.
+
+SurveyMonkey returned zero jobs on Greenhouse and 37 listed jobs on [Ashby](https://jobs.ashbyhq.com/surveymonkey). [Schoolhouse](https://schoolhouse.world/careers) linked to the empty `schoolhouse-world` Ashby board. Postman's Greenhouse endpoint returned 404 while its [Workday board](https://postman.wd108.myworkdayjobs.com/careers) reported 51 openings. No enrollment changes were made.
+
+The largest normalized binding measured 102,447 bytes. In local workerd, three batches of ten replays per snapshot averaged up to 6.8 ms per replay including normalization and serialization. This measures elapsed time without live networking or D1. The [10 ms free Cron CPU budget](https://developers.cloudflare.com/workers/platform/limits/) still needs operational verification. All 138 Worker tests, three SQLite checks and both TypeScript checks passed locally. No deployment or production D1 access.

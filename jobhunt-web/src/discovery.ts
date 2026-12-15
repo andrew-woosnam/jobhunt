@@ -38,7 +38,10 @@ export async function discoverApprovedBoard(db: D1Database, request?: Parameters
     throw new Error('Discovery failed for ' + board.provider + '/' + board.board_token + ': ' + reason);
   }
   const identity = [board.provider, board.board_token, board.company_id];
-  const bindings = [...identity, JSON.stringify(postings), board.provider, board.board_token];
+  const snapshot = JSON.stringify(postings);
+  // D1 limits each bound string to 2,000,000 bytes, independently of the raw response.
+  if (new TextEncoder().encode(snapshot).byteLength > 2_000_000) throw new Error('Normalized board exceeds D1 byte limit');
+  const bindings = [...identity, snapshot, board.provider, board.board_token];
   // One transaction rechecks the mapping and approval after the fetch, counts and inserts.
   const [counts, inserted] = await db.batch<{ approved: number; available: number }>([
     db.prepare(novelPostings + ` SELECT EXISTS(SELECT 1 FROM board) AS approved, count(*) AS available FROM novel`).bind(...bindings),

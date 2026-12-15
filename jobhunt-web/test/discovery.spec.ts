@@ -160,10 +160,36 @@ it.each([
   expect(await count()).toBe(0);
 });
 
+it('accepts a complete 2 MiB snapshot and rejects one extra streamed byte before inserting', async () => {
+  const payload = { jobs: [{id: 1, title: 'Role', metadata: ''}], meta: {total: 1} };
+  payload.jobs[0].metadata = 'x'.repeat(2 * 1024 * 1024 - JSON.stringify(payload).length);
+  const body = new TextEncoder().encode(JSON.stringify(payload));
+  const request = (extra: boolean) => async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(body);
+      if (extra) controller.enqueue(Uint8Array.of(32));
+      controller.close();
+    },
+  }), { headers: { 'Content-Length': '100' } });
+  await expect(discoverApprovedBoard(db, request(true))).rejects.toThrow('exceeds byte limit');
+  expect(await count()).toBe(0);
+  expect(await discoverApprovedBoard(db, request(false))).toMatchObject({ added: 1 });
+});
+
+it('checks the UTF-8 size of the normalized D1 binding independently of the raw response', async () => {
+  const jobs = [{id: 1, title: 'é'.repeat(1_000_000)}];
+  await expect(discoverApprovedBoard(db, async () => Response.json({ jobs, meta: {total: 1} })))
+    .rejects.toThrow('Normalized board exceeds D1 byte limit');
+  expect(await count()).toBe(0);
+});
+
 it.each([
   () => Response.json({ jobs: [{id:1,title:'A'},{id:1,title:'B'}], meta: { total: 2 } }),
   () => Response.json({ jobs: [{id:1,title:'A',absolute_url:'https://boards.greenhouse.io/other/jobs/1'}], meta: { total: 1 } }),
-  () => new Response('x'.repeat(512 * 1024 + 1)),
+  () => Response.json({ jobs: [{id:1,title:'A',metadata:'x'.repeat(600_000)}], meta: {total:2} }),
+  () => Response.json({ jobs: [{id:1,title:'A'}], meta: {total:1}, nextPage:'more' }),
+  () => greenhouse(Array.from({ length: 501 }, (_, i) => i + 1)),
+  () => new Response('{"jobs":['),
   () => new Response('',{status:429}),
 ])('rejects an untrustworthy board without persisting any candidate', async response => {
   await expect(discoverApprovedBoard(db, async () => response())).rejects.toThrow();

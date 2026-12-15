@@ -15,7 +15,7 @@ interface Posting {
 }
 
 type BoardRequest = (url: string, init: RequestInit) => Promise<Response>;
-const MAX_BOARD_BYTES = 512 * 1024;
+const MAX_BOARD_BYTES = 2 * 1024 * 1024;
 const MAX_JOBS = 500;
 const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const ashbyPath = new RegExp('^/([a-z0-9_-]+)/(' + uuid + ')(?:/apply|/application)?/?$', 'i');
@@ -109,21 +109,22 @@ export async function fetchBoard(board: Board, request: BoardRequest = fetch): P
   if (response.status !== 200 || !response.body) throw new Error('ATS board HTTP ' + response.status);
   const reader = response.body.getReader();
   let bytes = 0;
-  const chunks: Uint8Array[] = [];
+  // Bound storage independently of chunk count and the advertised Content-Length.
+  const buffer = new Uint8Array(MAX_BOARD_BYTES);
   try {
     while (true) {
       const part = await reader.read();
       if (part.done) break;
+      if (part.value.byteLength > MAX_BOARD_BYTES - bytes) throw new Error('ATS board exceeds byte limit');
+      buffer.set(part.value, bytes);
       bytes += part.value.byteLength;
-      if (bytes > MAX_BOARD_BYTES) throw new Error('ATS board exceeds byte limit');
-      chunks.push(part.value);
     }
   } finally {
     await reader.cancel();
   }
   let payload: unknown;
   try {
-    payload = await new Response(new Blob(chunks)).json();
+    payload = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(buffer.subarray(0, bytes)));
   } catch {
     throw new Error('Invalid ATS board JSON');
   }
