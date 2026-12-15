@@ -23,16 +23,11 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 | JH-045 | Verify availability using the shared board fetch | Reuse the JH-001/JH-044 logic and JH-011 board results. Record verified availability dates. A confirmed closure moves an active posting out of the queue while preserving application history. Ambiguous or unsupported results preserve the listing. Compare a dry run with representative postings. Schedule and observe the handler under JH-067/JH-063. |
 | JH-046 | Retire redundant AI availability checks | After JH-045 and its unattended verification under JH-063, remove only demonstrably replaced checks from the existing AI workflow. Preserve unsupported/ambiguous fallback and unrelated responsibilities; verify task configuration and handoff. No live task edits authorized by this backlog. |
 
-### 2. Filter listings and classify routine questions
+### 2. Classify routine questions
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-030 | Screen obvious role mismatches (in progress) | Use deterministic rules before AI evaluation. Keep uncertain roles eligible for judgment and preserve overrides. Persist outcomes and reasons in D1. Verify clear exclusions, ambiguous titles and repeat runs that skip unchanged postings. Depends on JH-011. |
 | JH-060 | Classify routine questions deterministically | Use conservative ordinary-code rules for clear routine fields; unknown/substantive questions remain unresolved for drafting or human input. Preserve drafts, manual dispositions and applicant decisions; never infer candidate-specific answers or complete coverage from missing evidence. Verify false-positive-sensitive sanitized fixtures and repeat runs. Depends on JH-025; reuse JH-041 disposition semantics. |
-
-**JH-030 progress (2026-12-15).** Standalone [title screening](jobhunt-web/src/title-screening.ts) returns retain or exclude with a stable exclusion reason. It checks explicit early-career labels across the title and management (including account managers), sales, presales and sales engineering in the leading role segment. Technical leadership and ambiguous titles remain eligible. Local verification passed 59 new synthetic cases within 197 Worker tests, three SQLite checks, both TypeScript checks and the legacy availability fixtures.
-
-**JH-030 private snapshot replay.** Of 3,608 postings, the original three rules excluded 1,622 (44.96%). Presales and sales engineering accounted for all 48 additional exclusions, bringing the total to 1,670 (46.29%). All 43 Software Engineer II/III or 2/3 postings remained eligible. D1 persistence, override handling, skipping unchanged postings and use before assessment remain open. No operational integration or deployment.
 
 ### 3. Prove scheduled ChatGPT access in parallel
 
@@ -114,6 +109,16 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Defer additional ATS providers and configurable screening criteria until observed gaps justify them. Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-030 — Screen obvious role mismatches (done in source)
+
+**Implemented locally (2026-12-15).** [Migration 0011 and the bounded processor](README.md#title-screening-jh-030) persist the unchanged title screener’s decision, exclusion reason and rule version in the JH-011 inbox. Existing and new discoveries start pending. The processor skips current results, refreshes older versions and keeps excluded identities for deduplication. A stored title change clears stale results. Only current retained postings pass the title check for JH-029.
+
+**Synthetic verification.** All 211 Worker tests, four SQLite checks, both TypeScript checks and legacy availability fixtures passed. Coverage includes the populated upgrade, bounded and overlapping passes, changed titles, repeat discovery, failed-batch rollback and preservation of listings, manual fit overrides, applications and drafts.
+
+**Earlier private title replay.** Of 3,608 postings, the original three rules excluded 1,622 (44.96%). Presales and sales engineering accounted for all 48 additional exclusions, bringing the total to 1,670 (46.29%). All 43 Software Engineer II/III or 2/3 postings remained eligible.
+
+**Operational verification outstanding.** No production migration, deployment, scheduling or live processing. CPU and D1 row usage remain unmeasured in production. Suitability assessment remains JH-029.
 
 ### JH-072 — Normalize valid posting URL variants
 

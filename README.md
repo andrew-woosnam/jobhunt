@@ -136,6 +136,14 @@ Each pass makes one public request with a 15-second timeout and at most two D1 c
 
 Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point with mocked ATS responses and isolated D1. Vitest uses `wrangler.local.jsonc` because the pinned local runtime cannot load the production `fetch_redirect_error` flag. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Changing the registered boards or the live schedule is a separate operational action.
 
+### Title screening (JH-030)
+
+[Migration 0011](jobhunt-web/migrations/0011_posting_screening.sql) adds `screening_decision`, `exclusion_reason` and `screening_version` to `discovered_postings`. All three start null for existing and future discoveries. Both retained and excluded postings keep their original identity for deduplication. Changing the stored title clears the outcome. Discovery still skips known identities and does not refresh their titles.
+
+Call [`screenOutstandingPostings(db, { limit: 12 })`](jobhunt-web/src/title-screening-d1.ts) separately from ATS retrieval. The default and maximum are 12, with a minimum of 1. An indexed query selects pending rows first, then older rule versions, oldest discovery first within each group. One transactional batch rechecks each identity, title and previous version before writing. The function returns `screened`, `retained` and `excluded` counts for saved decisions. An idle pass performs no writes.
+
+For JH-029, select `WHERE screening_decision = 'retain' AND screening_version = ?` with the exported `SCREENING_VERSION` (currently 1). This establishes title eligibility only. Increment the version when [the title rules](jobhunt-web/src/title-screening.ts) change. Screening leaves listings, fit overrides, applications and drafts untouched. The processor has no route or schedule. Migration and processing have been verified locally only.
+
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)
 
 `retrieveOutstandingForms(db, options?)` in `jobhunt-web/src/form-retrieval-d1.ts` is an explicit, locally testable entry point for a subsequent internal scheduled handler. Pass an isolated local D1 binding, optionally a fixture `request` and deterministic `now`. Default `limit` is 1; accepted limits are 1-3. Do not point local experiments at the configured remote binding. No scheduling or HTTP endpoint is installed.

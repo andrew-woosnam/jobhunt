@@ -37,6 +37,33 @@ test('all migrations apply on an empty database with valid integrity', () => {
   } finally { db.close(); }
 });
 
+test('posting screening upgrades a populated inbox without deciding or replacing existing rows', () => {
+  const db = database();
+  try {
+    apply(db, migrations.filter(name => name < '0011'));
+    db.exec(`
+      INSERT INTO companies(id, name, approved) VALUES (1, 'Example', 1);
+      INSERT INTO discovery_boards(provider, board_token, company_id) VALUES ('greenhouse', 'example', 1);
+      INSERT INTO discovered_postings VALUES
+        ('greenhouse', 'example', '42', 1, 'Engineering Manager', 'https://example.com/42', 'Remote', '2026-12-10T18:15:00Z');
+    `);
+    const posting = () => ({ ...db.prepare('SELECT * FROM discovered_postings').get() });
+    const original = posting();
+    apply(db, migrations.filter(name => name.startsWith('0011')));
+    const pending = { ...original, screening_decision: null, exclusion_reason: null, screening_version: null };
+    assert.deepEqual(posting(), pending);
+    const save = db.prepare('UPDATE discovered_postings SET screening_decision=?, exclusion_reason=?, screening_version=?');
+    for (const invalid of [
+      [null, null, 1], [null, 'management', null], ['retain', null, null], ['retain', 'management', 1],
+      ['exclude', null, 1], ['exclude', ' ', 1], ['unknown', null, 1], ['retain', null, -1], ['retain', null, 1.5],
+    ]) assert.throws(() => save.run(...invalid), /CHECK constraint/);
+    assert.deepEqual(posting(), pending);
+    save.run('exclude', 'management', 1);
+    assert.throws(() => db.exec(`INSERT INTO discovered_postings SELECT * FROM discovered_postings`), /UNIQUE constraint/);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});
+
 test('temporal upgrade preserves date-only precision, exact UTC timestamps and unrelated content', () => {
   const db = database();
   try {
