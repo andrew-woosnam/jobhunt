@@ -46,9 +46,9 @@ The user confirms Cloudflare Access protects the existing deployed Worker. This 
 
 ## Intended workflow
 
-Approved-employer ATS ingestion (JH-012/JH-011) is implemented in source. Production runs the discovery Worker for one enrolled board on an hourly native Cron Trigger (JH-067). JH-063 records observations of unattended runs. Availability verification reuses the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
+Monitor approved employers’ ATS boards alongside broader job discovery. The target is a daily refresh of each eligible board using the existing Worker and native Cron Triggers. Availability verification will reuse the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
 
-At runtime, discovery begins with human-approved employers. Newly ingested postings await filtering and fit evaluation before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
+The Worker will screen new postings for obvious role mismatches and save the results in D1. Remaining postings, including uncertain cases, follow the existing Fit assessment and listing intake process before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
 
 Employer approval, listing suitability, posting availability, preparation and application lifecycle remain independent. History contains every listing outside the active queue, including never-applied closures and dismissals. Posting closure never implies an application outcome. Application submission, withdrawal and ambiguous status changes remain under human control.
 
@@ -128,7 +128,9 @@ Migration `0010_approved_board_discovery.sql` adds `discovery_boards` and `disco
 
 Each scheduled event attempts one board in least-recently-attempted order. A pass validates the complete response and inserts up to 12 new published postings. The pending inbox retains employer, posting identity, application link, title, location when available and discovery time. Existing listings across queue and history are matched by hosted ATS URL variants or the exact published application link. JH-029 tracks the handoff from evaluation to preparation.
 
-Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point against synthetic local D1. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Production has migration 0010, one verified board mapping and an hourly Cron Trigger at minute 26 UTC. Changing the registered boards or the live schedule is a separate operational action. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
+Production discovery began with migration 0010, one verified board (GitLab) and an hourly Cron Trigger at minute 26 UTC (JH-067). The user now reports 57 approved companies in production D1 and expects 21 registered boards including GitLab. Unattended discovery across the expanded set remains [unverified (JH-063)](BACKLOG.md#now).
+
+Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point against synthetic local D1. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Changing the registered boards or the live schedule is a separate operational action. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)
 
