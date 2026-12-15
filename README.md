@@ -130,6 +130,8 @@ Each scheduled event attempts one board in least-recently-attempted order. A pas
 
 Production discovery began with migration 0010, one verified board (GitLab) and an hourly Cron Trigger at minute 26 UTC (JH-067). The user now reports 57 approved companies in production D1 and expects 21 registered boards including GitLab. Unattended discovery across the expanded set remains [unverified (JH-063)](BACKLOG.md#now).
 
+The locally verified adapter changes (JH-072) accept Ashby detail, `/apply` and `/application` links under the same board and posting UUID. Greenhouse links must use HTTPS except for the exact CircleCI and Squarespace HTTP templates verified with matching posting IDs. Discovery upgrades those links to HTTPS and checks both versions for duplicates.
+
 Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point with mocked ATS responses and isolated D1. Vitest uses `wrangler.local.jsonc` because the pinned local runtime cannot load the production `fetch_redirect_error` flag. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Changing the registered boards or the live schedule is a separate operational action. Each pass caps the board at 512 KiB and 500 postings and makes one external request. Measure actual CPU and D1 usage during rollout. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)

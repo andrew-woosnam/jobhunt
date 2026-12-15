@@ -9,7 +9,6 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 | ID | Deliverable | Completion check |
 |---|---|---|
 | JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and compare successive runs for bounded progress, unique identities and preserved queue and history. Check whether each eligible board refreshes successfully within 24 hours. Record failures separately from fixture coverage. |
-| JH-072 | Normalize valid posting URL variants | Reproduce a rejected Ashby or Greenhouse URL with a sanitized fixture. Accept equivalent URLs under one posting identity while preserving the application link. Verify that unsafe URLs and mismatched board or posting IDs still fail. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
@@ -112,6 +111,10 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Defer additional ATS providers and configurable screening criteria until observed gaps justify them. Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-072 — Normalize valid posting URL variants
+
+Verified locally on 2026-12-15. Ashby `/application` links and two verified Greenhouse HTTP templates now yield HTTPS application links. Synthetic D1 tests cover equivalent tracked URLs, repeated discovery and rejection of unsafe links and conflicting identities.
 
 ### JH-067 — Enable discovery for one approved board
 

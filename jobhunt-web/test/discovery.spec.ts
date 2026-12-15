@@ -86,17 +86,78 @@ it('deduplicates overlapping passes at the write boundary', async () => {
   expect(await count()).toBe(2);
 });
 
-it('accepts listed Ashby postings and recognizes tracked apply and detail URLs', async () => {
+it('deduplicates Ashby detail, apply and application paths and keeps the published application link', async () => {
   await db.prepare("UPDATE discovery_boards SET provider='ashby' WHERE board_token='synthetic'").run();
-  const jobs = [1,2,3].map(n => {
-    const jobUrl = 'https://jobs.ashbyhq.com/Synthetic/00000000-0000-0000-0000-00000000000' + n;
-    return {title: 'Role ' + n, isListed: n !== 3, jobUrl, applyUrl: jobUrl + '/apply'};
+  const jobs = [1,2,3,4,5].map(n => {
+    const id = '00000000-0000-0000-0000-00000000000' + n;
+    const jobUrl = 'https://jobs.ashbyhq.com/Synthetic/' + id;
+    return {id, title: 'Role ' + n, isListed: n !== 5, jobUrl, applyUrl: jobUrl + '/application?source=board'};
   });
-  await db.prepare("INSERT INTO listings(company_id,title,apply_url,closed_on) VALUES(910,'History',?,'2026-11-01')")
-    .bind(jobs[0].applyUrl + '/?source=old').run();
+  await db.batch(['/apply/?source=old', '/application/#form', ''].map((suffix, i) =>
+    db.prepare("INSERT INTO listings(company_id,title,apply_url,closed_on) VALUES(910,'History',?,'2026-11-01')")
+      .bind(jobs[i].jobUrl + suffix)));
   const request = async () => Response.json({ apiVersion: '1', jobs });
-  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 1, duplicates: 1, deferred: 0 });
-  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 0, duplicates: 2 });
+  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 1, duplicates: 3, deferred: 0 });
+  expect(await db.prepare('SELECT posting_id,apply_url FROM discovered_postings').first())
+    .toEqual({ posting_id: jobs[3].id, apply_url: jobs[3].applyUrl });
+  jobs[3].applyUrl = jobs[3].jobUrl + '/apply';
+  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 0, duplicates: 4 });
+});
+
+const ashbyId = '12345678-1234-1234-1234-123456789abc';
+const detail = 'https://jobs.ashbyhq.com/synthetic/' + ashbyId;
+it.each([
+  { applyUrl: detail.replace('synthetic', 'other') + '/application' },
+  { applyUrl: detail.replace('abc', 'def') + '/application' },
+  { applyUrl: detail.replace('https:', 'http:') + '/application' },
+  { applyUrl: detail.replace('ashbyhq.com', 'ashbyhq.com.example.org') + '/application' },
+  { applyUrl: detail + '/application/extra' },
+  { id: ashbyId.replace('abc', 'def') },
+])('rejects inconsistent or unsafe Ashby identity %j', async change => {
+  await db.prepare("UPDATE discovery_boards SET provider='ashby'").run();
+  const job = {title: 'Role', isListed: true, jobUrl: detail, applyUrl: detail + '/application', ...change};
+  await expect(discoverApprovedBoard(db, async () => Response.json({ apiVersion: '1', jobs: [job] }))).rejects.toThrow();
+  expect(await count()).toBe(0);
+});
+
+it.each([
+  ['circleci', 'http://www.circleci.com/careers/jobs/42/?gh_jid=42'],
+  ['squarespace', 'http://www.squarespace.com/about/careers?gh_jid=42'],
+])('upgrades verified %s links and matches previously tracked links under both schemes', async (token, link) => {
+  await db.prepare('UPDATE discovery_boards SET board_token=?').bind(token).run();
+  const jobs = [42,43,44].map(id => ({id, title:'Role', absolute_url:link.replaceAll('42', String(id))}));
+  await db.prepare("INSERT INTO listings(company_id,title,apply_url) VALUES(910,'Old',?),(910,'Secure',?)")
+    .bind(jobs[1].absolute_url, jobs[2].absolute_url.replace('http:', 'https:')).run();
+  const request = async () => Response.json({ jobs, meta: { total: 3 } });
+  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1, duplicates: 2 });
+  expect(await db.prepare('SELECT posting_id,apply_url FROM discovered_postings').first())
+    .toEqual({ posting_id: '42', apply_url: link.replace('http:', 'https:') });
+  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 0, duplicates: 3 });
+});
+
+it('preserves a Greenhouse link with repeated matching posting IDs', async () => {
+  const link = 'https://careers.example.org/jobs/?gh_jid=42&gh_jid=42';
+  const jobs = [{ id: 42, title: 'Role', absolute_url: link }];
+  const request = async () => Response.json({ jobs, meta: { total: 1 } });
+  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1 });
+  expect(await db.prepare('SELECT posting_id,apply_url FROM discovered_postings').first())
+    .toEqual({ posting_id: '42', apply_url: link });
+});
+
+it.each([
+  'http://www.circleci.com/careers/jobs/43/?gh_jid=42',
+  'http://www.circleci.com/careers/jobs/42/?gh_jid=43',
+  'http://www.squarespace.com/about/careers?gh_jid=42',
+  'http://careers.example.org/?gh_jid=42',
+  'https://careers.example.org/?gh_jid=42&gh_jid=43',
+  'https://careers.example.org/?gh_jid=43&gh_jid=43',
+  'https://user@careers.example.org/?gh_jid=42',
+  'https://job-boards.greenhouse.io/circleci/jobs/43',
+])('rejects unsafe or conflicting Greenhouse links %s', async absolute_url => {
+  await db.prepare("UPDATE discovery_boards SET board_token='circleci'").run();
+  const jobs = [{id: 42, title: 'Role', absolute_url}];
+  await expect(discoverApprovedBoard(db, async () => Response.json({ jobs, meta: { total: 1 } }))).rejects.toThrow();
+  expect(await count()).toBe(0);
 });
 
 it.each([

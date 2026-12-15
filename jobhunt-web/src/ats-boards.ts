@@ -10,6 +10,7 @@ interface Posting {
   title: string;
   canonicalUrl: string;
   applyUrl: string;
+  originalUrl?: string; // Exact tracker match only, never persisted as the application link.
   location: string | null;
 }
 
@@ -17,7 +18,7 @@ type BoardRequest = (url: string, init: RequestInit) => Promise<Response>;
 const MAX_BOARD_BYTES = 512 * 1024;
 const MAX_JOBS = 500;
 const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
-const ashbyPath = new RegExp('^/([a-z0-9_-]+)/(' + uuid + ')(?:/apply)?/?$', 'i');
+const ashbyPath = new RegExp('^/([a-z0-9_-]+)/(' + uuid + ')(?:/apply|/application)?/?$', 'i');
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid ATS board record');
@@ -25,17 +26,31 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function httpsUrl(value: unknown): URL {
-  if (typeof value !== 'string' || !URL.canParse(value)) throw new Error('Invalid ATS posting URL');
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) throw new Error('Invalid ATS posting URL');
+  const url = typeof value === 'string' ? URL.parse(value) : null;
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) throw new Error('Invalid ATS posting URL');
   return url;
 }
 
-function ashbyId(value: unknown, board: string): string {
-  const url = httpsUrl(value);
+function ashbyId(url: URL, board: string): string {
   const match = ashbyPath.exec(url.pathname);
   if (url.hostname !== 'jobs.ashbyhq.com' || match?.[1].toLowerCase() !== board) throw new Error('Ashby board mismatch');
   return match[2].toLowerCase();
+}
+
+function greenhouseUrl(value: unknown, token: string, id: string): string {
+  // Only upgrade the two verified HTTP templates. Their hosted URLs redirect back to HTTP.
+  if ((token === 'circleci' && value === `http://www.circleci.com/careers/jobs/${id}/?gh_jid=${id}`) ||
+      (token === 'squarespace' && value === `http://www.squarespace.com/about/careers?gh_jid=${id}`)) {
+    return value.replace('http:', 'https:');
+  }
+  const url = httpsUrl(value);
+  const ids = url.searchParams.getAll('gh_jid');
+  if (ids.some(value => value !== id)) throw new Error('Greenhouse posting mismatch');
+  if (['boards.greenhouse.io', 'job-boards.greenhouse.io'].includes(url.hostname) &&
+      url.pathname.replace(/\/$/, '').toLowerCase() !== '/' + token + '/jobs/' + id) {
+    throw new Error('Greenhouse board mismatch');
+  }
+  return url.href;
 }
 
 function normalizeBoard(board: Board, payload: unknown): Posting[] {
@@ -54,12 +69,17 @@ function normalizeBoard(board: Board, payload: unknown): Posting[] {
     const job = record(item);
     if (typeof job.title !== 'string' || !job.title.trim()) throw new Error('Missing posting title');
     let id: string, canonicalUrl: string, applyUrl: string;
+    let originalUrl: string | undefined;
     let location: unknown;
     if (board.provider === 'ashby') {
-      id = ashbyId(job.jobUrl, token);
-      if (ashbyId(job.applyUrl, token) !== id || typeof job.isListed !== 'boolean') throw new Error('Invalid Ashby posting');
+      id = ashbyId(httpsUrl(job.jobUrl), token);
+      const url = httpsUrl(job.applyUrl);
+      if (ashbyId(url, token) !== id || typeof job.isListed !== 'boolean' ||
+          (job.id !== undefined && (typeof job.id !== 'string' || job.id.toLowerCase() !== id))) {
+        throw new Error('Invalid Ashby posting');
+      }
       canonicalUrl = 'https://jobs.ashbyhq.com/' + token + '/' + id;
-      applyUrl = httpsUrl(job.applyUrl).href;
+      applyUrl = url.href;
       location = job.location;
     } else {
       if (typeof job.id !== 'number' || !Number.isSafeInteger(job.id) || job.id <= 0) throw new Error('Invalid Greenhouse ID');
@@ -67,19 +87,15 @@ function normalizeBoard(board: Board, payload: unknown): Posting[] {
       canonicalUrl = 'https://job-boards.greenhouse.io/' + token + '/jobs/' + id;
       applyUrl = canonicalUrl;
       if (job.absolute_url != null) {
-        const url = httpsUrl(job.absolute_url);
-        if (['boards.greenhouse.io', 'job-boards.greenhouse.io'].includes(url.hostname) &&
-            url.pathname.replace(/\/$/, '').toLowerCase() !== '/' + token + '/jobs/' + id) {
-          throw new Error('Greenhouse board mismatch');
-        }
-        applyUrl = url.href;
+        applyUrl = greenhouseUrl(job.absolute_url, token, id);
+        if (typeof job.absolute_url === 'string' && job.absolute_url.startsWith('http:')) originalUrl = job.absolute_url;
       }
       location = job.location == null ? null : record(job.location).name;
     }
     if (seen.has(id)) throw new Error('Duplicate posting identity in board');
     seen.add(id);
     if (board.provider === 'ashby' && !job.isListed) continue;
-    postings.push({ id, title: job.title.trim(), canonicalUrl, applyUrl, location: typeof location === 'string' ? location : null });
+    postings.push({ id, title: job.title.trim(), canonicalUrl, applyUrl, originalUrl, location: typeof location === 'string' ? location : null });
   }
   return postings;
 }
