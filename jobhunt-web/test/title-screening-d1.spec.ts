@@ -33,7 +33,7 @@ afterEach(async () => {
 it('screens only pending discoveries and keeps excluded identities through repeat discovery', async () => {
   const jobs = [{ id: 1, title: 'Engineering Manager' }, { id: 2, title: 'Software Engineer II' }];
   const request = async () => Response.json({ jobs, meta: { total: jobs.length } });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 2 });
+  expect(await discoverApprovedBoard(db, request, () => Date.UTC(2026, 11, 15))).toMatchObject({ added: 2 });
   expect(await outcomes()).toEqual([{ posting_id: '1', ...pending }, { posting_id: '2', ...pending }]);
   expect(await eligible()).toEqual([]);
   expect(await screenOutstandingPostings(db)).toEqual({ screened: 2, retained: 1, excluded: 1 });
@@ -44,7 +44,7 @@ it('screens only pending discoveries and keeps excluded identities through repea
   ]);
   expect(await screenOutstandingPostings(db)).toEqual(idle);
   jobs.push({ id: 3, title: 'Technical Lead' });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ duplicates: 2, added: 1 });
+  expect(await discoverApprovedBoard(db, request, () => Date.UTC(2026, 11, 17))).toMatchObject({ duplicates: 2, added: 1 });
   expect(await outcomes()).toEqual([...saved, { posting_id: '3', ...pending }]);
   expect(await eligible()).toEqual([{ posting_id: '2' }]);
   expect(await screenOutstandingPostings(db)).toEqual({ screened: 1, retained: 1, excluded: 0 });

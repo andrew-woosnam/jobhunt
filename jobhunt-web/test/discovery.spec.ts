@@ -31,6 +31,33 @@ const greenhouse = (ids: number[]) => Response.json({
   meta: { total: ids.length },
 });
 const count = () => db.prepare('SELECT count(*) AS n FROM discovered_postings').first('n');
+const time = (hour: number, minute = 0) => Date.UTC(2026, 11, 15, hour, minute);
+const at = (hour: number, minute = 0) => () => time(hour, minute);
+const iso = (hour: number, minute = 0) => new Date(time(hour, minute)).toISOString();
+const state = () => db.prepare("SELECT * FROM discovery_boards WHERE board_token='synthetic'").first();
+const addSecond = () => db.prepare(`INSERT INTO discovery_boards(provider,board_token,company_id)
+  VALUES ('greenhouse','zsecond',910)`).run();
+
+it('schedules an empty board from completion, leaves idle state alone and accepts new registrations immediately', async () => {
+  const request = vi.fn(async () => greenhouse([]));
+  const clock = vi.fn().mockReturnValueOnce(time(0)).mockReturnValue(time(0, 1));
+  expect(await discoverApprovedBoard(db, request, clock)).toMatchObject({ status: 'ok', added: 0, deferred: 0 });
+  const saved = await state();
+  expect(saved).toMatchObject({
+    last_attempt_at: iso(0), last_success_at: iso(0, 1), next_check_at: iso(48, 1),
+    last_result: 'success', attempt_token: null,
+  });
+  expect(await discoverApprovedBoard(db, request, at(1))).toMatchObject({ status: 'idle', boardsChecked: 0 });
+  expect(await state()).toEqual(saved);
+  expect(request).toHaveBeenCalledTimes(1);
+  await addSecond();
+  await discoverApprovedBoard(db, request, at(2));
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining('/zsecond/'), expect.anything());
+  expect(await discoverApprovedBoard(db, request, at(48))).toMatchObject({ status: 'idle' });
+  expect(await discoverApprovedBoard(db, request, at(48, 1))).toMatchObject({ status: 'ok' });
+  expect(await state()).toMatchObject({ last_success_at: iso(48, 1), next_check_at: iso(96, 1) });
+  expect(request).toHaveBeenCalledTimes(3);
+});
 
 it('creates pending work, preserving tracked postings across history and URL variants', async () => {
   await db.batch([
@@ -40,9 +67,10 @@ it('creates pending work, preserving tracked postings across history and URL var
     db.prepare("INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer) VALUES (911,'why',0,'Why?','Keep draft')"),
   ]);
   const request = vi.fn(async () => greenhouse([11,12]));
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1, duplicates: 1, deferred: 0 });
+  expect(await discoverApprovedBoard(db, request, at(0))).toMatchObject({ added: 1, duplicates: 1, deferred: 0 });
   expect(request).toHaveBeenCalledWith('https://boards-api.greenhouse.io/v1/boards/synthetic/jobs', expect.objectContaining({redirect: 'error'}));
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 0, duplicates: 2 });
+  expect(await discoverApprovedBoard(db, request, at(48))).toMatchObject({ added: 0, duplicates: 2 });
+  expect(await state()).toMatchObject({ last_success_at: iso(48), next_check_at: iso(96) });
   expect(await db.prepare('SELECT posting_id,title,location,apply_url FROM discovered_postings').first()).toEqual({
     posting_id: '12', title: 'Role 12', location: 'Remote', apply_url: 'https://job-boards.greenhouse.io/synthetic/jobs/12',
   });
@@ -62,10 +90,11 @@ it.each([0, null])('skips an employer with approval %s before fetching and at pe
     return greenhouse([1]);
   })).toMatchObject({ status: 'ineligible', added: 0 });
   expect(await count()).toBe(0);
+  expect(await state()).toMatchObject({ last_success_at: null, last_result: null });
 });
 
 it('checks the entire board before writing and rotates after a failure', async () => {
-  await db.prepare("INSERT INTO discovery_boards VALUES ('greenhouse','zsecond',910,NULL)").run();
+  await addSecond();
   const request = async (url: string) => url.includes('/zsecond/') ? greenhouse([2])
     : Response.json({jobs: [{id: 1, title: 'First'}], meta: {total: 2}});
   await expect(discoverApprovedBoard(db, request)).rejects.toThrow('Incomplete');
@@ -73,17 +102,99 @@ it('checks the entire board before writing and rotates after a failure', async (
   expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1 });
 });
 
-it('bounds writes per pass and drains outstanding work on repeats', async () => {
-  const request = async () => greenhouse(Array.from({length: 16}, (_, i) => i + 1));
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 12, deferred: 4 });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 4, duplicates: 12, deferred: 0 });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 0, duplicates: 16 });
+it('preserves the last success on failure and clears the failure on a successful six-hour retry', async () => {
+  const request = vi.fn(async () => greenhouse([]));
+  await discoverApprovedBoard(db, request, at(0));
+  await expect(discoverApprovedBoard(db, async () => { throw Error('offline'); }, at(48))).rejects.toThrow('offline');
+  expect(await state()).toMatchObject({
+    last_success_at: iso(0), last_attempt_at: iso(48), next_check_at: iso(54), last_result: 'failed', attempt_token: null,
+  });
+  expect(await discoverApprovedBoard(db, request, at(53, 59))).toMatchObject({ status: 'idle' });
+  expect(request).toHaveBeenCalledTimes(1);
+  await discoverApprovedBoard(db, request, at(54));
+  expect(await state()).toMatchObject({ last_result: 'success', last_success_at: iso(54), next_check_at: iso(102) });
 });
 
-it('deduplicates overlapping passes at the write boundary', async () => {
-  const results = await Promise.all([1,2].map(() => discoverApprovedBoard(db, async () => greenhouse([1,2]))));
-  expect(results.reduce((n,r) => n+r.added,0)).toBe(2);
+it('retries deferred ingestion in two hours and completes even when the last pass fills the limit', async () => {
+  await discoverApprovedBoard(db, async () => greenhouse([]), at(0));
+  const request = vi.fn(async () => greenhouse(Array.from({length: 24}, (_, i) => i + 1)));
+  expect(await discoverApprovedBoard(db, request, at(48))).toMatchObject({ status: 'deferred', added: 12, deferred: 12 });
+  expect(await state()).toMatchObject({ last_success_at: iso(0), last_result: 'deferred', next_check_at: iso(50), attempt_token: null });
+  expect(await discoverApprovedBoard(db, request, at(49, 59))).toMatchObject({ status: 'idle' });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(await discoverApprovedBoard(db, request, at(50))).toMatchObject({ added: 12, duplicates: 12, deferred: 0 });
+  expect(await state()).toMatchObject({ last_success_at: iso(50), last_result: 'success', next_check_at: iso(98) });
+  expect(await discoverApprovedBoard(db, request, at(98))).toMatchObject({ added: 0, duplicates: 24 });
+});
+
+it.each(['failed', 'deferred'])('checks the oldest due board ahead of a %s retry even when both are due', async outcome => {
+  await addSecond();
+  await db.prepare("UPDATE discovery_boards SET last_attempt_at=?, next_check_at=? WHERE board_token='zsecond'")
+    .bind(iso(-47), iso(1)).run();
+  const first = discoverApprovedBoard(db, async () => outcome === 'failed'
+    ? new Response('', {status: 503}) : greenhouse(Array.from({length: 13}, (_, i) => i + 1)), at(0));
+  if (outcome === 'failed') await expect(first).rejects.toThrow('503');
+  else expect(await first).toMatchObject({ deferred: 1 });
+  const request = vi.fn(async () => greenhouse([]));
+  await discoverApprovedBoard(db, request, at(7));
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining('/zsecond/'), expect.anything());
+  await discoverApprovedBoard(db, request, at(8));
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining('/synthetic/'), expect.anything());
+});
+
+it('claims a due board only once across overlapping passes', async () => {
+  const request = vi.fn(async () => greenhouse([1,2]));
+  const results = await Promise.all([1,2].map(() => discoverApprovedBoard(db, request, at(0))));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(results.map(r => r.status).sort()).toEqual(['idle','ok']);
   expect(await count()).toBe(2);
+});
+
+it.each(['success','failure'])('recovers an interrupted claim and fences its late %s', async outcome => {
+  const stale = discoverApprovedBoard(db, async () => {
+    const request = vi.fn(async () => greenhouse([2]));
+    expect(await state()).toMatchObject({ last_success_at: null, next_check_at: iso(0, 15), attempt_token: expect.any(String) });
+    expect(await discoverApprovedBoard(db, request, at(0, 14))).toMatchObject({ status: 'idle' });
+    expect(await discoverApprovedBoard(db, request, at(0, 15))).toMatchObject({ added: 1 });
+    expect(request).toHaveBeenCalledTimes(1);
+    if (outcome === 'failure') throw Error('late failure');
+    return greenhouse([1,2]);
+  }, at(0));
+  if (outcome === 'failure') await expect(stale).rejects.toThrow('late failure');
+  else expect(await stale).toMatchObject({ status: 'ineligible', added: 0 });
+  expect(await state()).toMatchObject({
+    last_result: 'success', last_success_at: iso(0, 15), next_check_at: iso(48, 15), attempt_token: null,
+  });
+  expect((await db.prepare('SELECT posting_id FROM discovered_postings').all()).results).toEqual([{ posting_id: '2' }]);
+});
+
+it('rolls back inserts if recording success fails and retries the failed batch', async () => {
+  const request = async () => greenhouse([42]);
+  await db.prepare(`CREATE TRIGGER fail_refresh BEFORE UPDATE OF last_success_at ON discovery_boards
+    BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`).run();
+  try {
+    await expect(discoverApprovedBoard(db, request, at(0))).rejects.toThrow('synthetic failure');
+    expect(await count()).toBe(0);
+    expect(await state()).toMatchObject({ last_success_at: null, next_check_at: iso(6), last_result: 'failed' });
+  } finally {
+    await db.prepare('DROP TRIGGER fail_refresh').run();
+  }
+  expect(await discoverApprovedBoard(db, request, at(6))).toMatchObject({ added: 1 });
+});
+
+it('keeps the committed success if the batch response is lost', async () => {
+  const batch = db.batch.bind(db);
+  const response = vi.spyOn(db, 'batch').mockImplementationOnce(async statements => {
+    await batch(statements);
+    throw Error('lost response');
+  });
+  try {
+    await expect(discoverApprovedBoard(db, async () => greenhouse([42]), at(0))).rejects.toThrow('lost response');
+    expect(await state()).toMatchObject({ last_success_at: iso(0), next_check_at: iso(48), last_result: 'success' });
+    expect(await count()).toBe(1);
+  } finally {
+    response.mockRestore();
+  }
 });
 
 it('deduplicates Ashby detail, apply and application paths and keeps the published application link', async () => {
@@ -97,11 +208,11 @@ it('deduplicates Ashby detail, apply and application paths and keeps the publish
     db.prepare("INSERT INTO listings(company_id,title,apply_url,closed_on) VALUES(910,'History',?,'2026-11-01')")
       .bind(jobs[i].jobUrl + suffix)));
   const request = async () => Response.json({ apiVersion: '1', jobs });
-  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 1, duplicates: 3, deferred: 0 });
+  expect(await discoverApprovedBoard(db,request,at(0))).toMatchObject({ added: 1, duplicates: 3, deferred: 0 });
   expect(await db.prepare('SELECT posting_id,apply_url FROM discovered_postings').first())
     .toEqual({ posting_id: jobs[3].id, apply_url: jobs[3].applyUrl });
   jobs[3].applyUrl = jobs[3].jobUrl + '/apply';
-  expect(await discoverApprovedBoard(db,request)).toMatchObject({ added: 0, duplicates: 4 });
+  expect(await discoverApprovedBoard(db,request,at(48))).toMatchObject({ added: 0, duplicates: 4 });
 });
 
 const ashbyId = '12345678-1234-1234-1234-123456789abc';
@@ -129,10 +240,10 @@ it.each([
   await db.prepare("INSERT INTO listings(company_id,title,apply_url) VALUES(910,'Old',?),(910,'Secure',?)")
     .bind(jobs[1].absolute_url, jobs[2].absolute_url.replace('http:', 'https:')).run();
   const request = async () => Response.json({ jobs, meta: { total: 3 } });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1, duplicates: 2 });
+  expect(await discoverApprovedBoard(db, request, at(0))).toMatchObject({ added: 1, duplicates: 2 });
   expect(await db.prepare('SELECT posting_id,apply_url FROM discovered_postings').first())
     .toEqual({ posting_id: '42', apply_url: link.replace('http:', 'https:') });
-  expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 0, duplicates: 3 });
+  expect(await discoverApprovedBoard(db, request, at(48))).toMatchObject({ added: 0, duplicates: 3 });
 });
 
 it('preserves a Greenhouse link with repeated matching posting IDs', async () => {
@@ -171,9 +282,9 @@ it('accepts a complete 2 MiB snapshot and rejects one extra streamed byte before
       controller.close();
     },
   }), { headers: { 'Content-Length': '100' } });
-  await expect(discoverApprovedBoard(db, request(true))).rejects.toThrow('exceeds byte limit');
+  await expect(discoverApprovedBoard(db, request(true), at(0))).rejects.toThrow('exceeds byte limit');
   expect(await count()).toBe(0);
-  expect(await discoverApprovedBoard(db, request(false))).toMatchObject({ added: 1 });
+  expect(await discoverApprovedBoard(db, request(false), at(6))).toMatchObject({ added: 1 });
 });
 
 it('checks the UTF-8 size of the normalized D1 binding independently of the raw response', async () => {

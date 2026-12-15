@@ -8,7 +8,7 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and compare successive runs for bounded progress, unique identities and preserved queue and history. Check whether each eligible board refreshes successfully within 24 hours. Record failures separately from fixture coverage. Measure CPU and D1 row usage on larger boards after any authorized rollout of JH-072/JH-073. |
+| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and verify bounded progress, unique identities and preserved queue and history. After authorized rollout of JH-018, compare each board’s successful refreshes with the 48-hour target. Check idle runs, retries and overdue boards separately. Measure CPU and D1 row usage on larger boards, including JH-072/JH-073 after rollout. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
@@ -89,7 +89,6 @@ Use the existing Worker and native Cron Triggers. Size each handler against curr
 | JH-010 | Visibility | Show board enrollment and the last attempt (or “never”) in the existing employer UI. An attempt alone cannot establish success. Keep workflow summaries and errors lightweight. Existing preparation UI is covered by JH-053/JH-059. |
 | JH-014 | Incremental processing | D1 outstanding-work selection within each workflow; avoid redundant inference. |
 | JH-015 | AI quality | Grounding and practical checks under JH-034 through JH-036/JH-027. |
-| JH-018 | Scheduled refresh | Target daily coverage per eligible board. Adjust the existing Worker’s hourly Cron cadence (JH-067) only if JH-063 shows a scheduling gap. Availability remains JH-045. |
 | JH-019 | Measurement | Informal quality/time/friction findings under JH-027. |
 | JH-023 | Dedicated database | No longer parked: D1 schema/query/form storage implemented JH-048/JH-053 through JH-059; private backfill user-verified. Consumer migration and final authority cutover remain outstanding. |
 | JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. Approved Queue and History redesign implemented and verified locally in Chromium at desktop, laptop and mobile sizes (2026-12-10). The December 10 deployment and read-only History check are recorded under JH-069. Source reconciliation is JH-071. Company creation and manual coverage remain JH-062/JH-064. See [UX verification](docs/ux/PLAN.md). |
@@ -109,6 +108,14 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Defer additional ATS providers and configurable screening criteria until observed gaps justify them. Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-018 — Schedule approved board refreshes (done in source)
+
+**Implemented locally (2026-12-15).** [Migration 0012 and discovery scheduling](README.md#approved-employer-discovery-jh-012jh-011) keep the hourly trigger and one-board limit. The oldest due approved board runs first. Complete reconciliation schedules the next check in 48 hours, failure in six hours and deferred ingestion in two hours. Only complete checks advance the last success. A 15-minute lease allows recovery after interruption.
+
+**Local verification.** Synthetic D1 tests cover idle and empty checks, duplicate-only checks, retry timing, fairness, concurrent claims, late responses, rollback and loss of a committed response. SQLite integrity checks cover fresh and populated upgrades with earlier attempts and screening decisions intact.
+
+**Operational verification outstanding.** No production migration, deployment, schedule change or backfill. JH-063 tracks live behavior and resource usage. Availability remains JH-045.
 
 ### JH-030 — Screen obvious role mismatches (done in source)
 

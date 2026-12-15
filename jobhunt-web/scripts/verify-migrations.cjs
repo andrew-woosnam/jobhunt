@@ -37,6 +37,33 @@ test('all migrations apply on an empty database with valid integrity', () => {
   } finally { db.close(); }
 });
 
+test('refresh scheduling preserves legacy attempts and screened postings without assuming success', () => {
+  const db = database();
+  try {
+    apply(db, migrations.filter(name => name < '0012'));
+    db.exec(`
+      INSERT INTO companies(id, name, approved) VALUES (1, 'Example', 1);
+      INSERT INTO discovery_boards(provider, board_token, company_id, last_attempt_at)
+        VALUES ('greenhouse', 'example', 1, '2026-12-14T12:26:00Z'), ('ashby', 'untouched', 1, NULL);
+      INSERT INTO discovered_postings(provider, board_token, posting_id, company_id, title, apply_url,
+        discovered_at, screening_decision, exclusion_reason, screening_version)
+        VALUES ('greenhouse', 'example', '42', 1, 'Manager', 'https://example.com/42',
+          '2026-12-14T12:26:00Z', 'exclude', 'management', 1);
+    `);
+    const boards = () => db.prepare('SELECT * FROM discovery_boards ORDER BY provider').all().map(row => ({ ...row }));
+    const postings = () => db.prepare('SELECT * FROM discovered_postings').all();
+    const original = boards();
+    const inbox = postings();
+    apply(db, migrations.filter(name => name.startsWith('0012')));
+    assert.deepEqual(boards(), original.map(board => ({
+      ...board, last_success_at: null, next_check_at: null, last_result: null, attempt_token: null,
+    })));
+    assert.deepEqual(postings(), inbox);
+    assert.throws(() => db.exec("UPDATE discovery_boards SET last_result='unknown'"), /CHECK constraint/);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});
+
 test('posting screening upgrades a populated inbox without deciding or replacing existing rows', () => {
   const db = database();
   try {
