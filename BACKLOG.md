@@ -118,6 +118,8 @@ Defer additional ATS providers and configurable screening criteria until observe
 
 **Earlier private title replay.** Of 3,608 postings, the original three rules excluded 1,622 (44.96%). Presales and sales engineering accounted for all 48 additional exclusions, bringing the total to 1,670 (46.29%). All 43 Software Engineer II/III or 2/3 postings remained eligible.
 
+**One-off initial inventory (JH-011/JH-030).** The [local utility](README.md#one-off-initial-inventory) previews or inserts new screened postings in bounded batches. Eight isolated tests passed, including Wrangler authentication fallback, duplicate handling, revoked approval, failed boards and interrupted runs. Offline CLI checks used 500 synthetic postings with SQLite and a simulated D1 endpoint. Local Wrangler client setup succeeded without querying production D1. The operational backlog has not been processed by this utility.
+
 **Operational verification outstanding.** No production migration, deployment, scheduling or live processing. CPU and D1 row usage remain unmeasured in production. Suitability assessment remains JH-029.
 
 ### JH-072 — Normalize valid posting URL variants

@@ -1,3 +1,6 @@
+// Increment when screenTitle changes.
+export const SCREENING_VERSION = 1;
+
 export type TitleScreening =
   | { decision: 'retain'; reason: null }
   | { decision: 'exclude'; reason: 'early_career' | 'management' | 'sales' | 'sales_engineering' };

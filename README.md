@@ -144,6 +144,20 @@ Call [`screenOutstandingPostings(db, { limit: 12 })`](jobhunt-web/src/title-scre
 
 For JH-029, select `WHERE screening_decision = 'retain' AND screening_version = ?` with the exported `SCREENING_VERSION` (currently 1). This establishes title eligibility only. Increment the version when [the title rules](jobhunt-web/src/title-screening.ts) change. Screening leaves listings, fit overrides, applications and drafts untouched. The processor has no route or schedule. Migration and processing have been verified locally only.
 
+#### One-off initial inventory
+
+Run [bulk-discovery.mjs](jobhunt-web/scripts/bulk-discovery.mjs) from `jobhunt-web/` with Node 24.14 or later. Choose one target. The SQLite file must already exist outside the repository. For `--remote`, the script uses the `jobhunt` DB binding in `wrangler.jsonc` and the existing [Wrangler login](https://developers.cloudflare.com/workers/wrangler/commands/general/#auth-token). With multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` explicitly. Environment variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID` and `CLOUDFLARE_API_TOKEN` override the corresponding defaults for the [D1 query API](https://developers.cloudflare.com/api/d1/methods/query/).
+
+```sh
+node --test scripts/verify-bulk-discovery.mjs
+node scripts/bulk-discovery.mjs --sqlite "/private/path/inventory.sqlite" --dry-run
+node scripts/bulk-discovery.mjs --remote --dry-run
+```
+
+The tests use synthetic responses. Both preview commands contact each registered, approved ATS board once. Dry-run is the default and makes no database changes. A database at migration 0010 can preview with `schemaReady: false`. After separate write authorization and migration 0011, replace `--dry-run` with `--apply` to fetch a fresh snapshot and insert only new identities. The script never runs migrations. It leaves existing inbox rows (including unscreened rows), tracked listings and board rotation unchanged.
+
+The JSON report counts additions, duplicates, exclusions and retained postings. Exclusions and retained postings partition the additions. Keep reports private because failures identify boards. Each insert rechecks approval, registration and duplicates for up to 50 postings with at most 256 KiB of bound posting JSON. No SQL or snapshot files are generated. A failed board produces a nonzero exit and other boards continue. Earlier batches may already have committed. After a failure or lost response, preview again to reconcile the remaining work before retrying.
+
 ### Bounded D1 form retrieval and retries (JH-025/JH-040)
 
 `retrieveOutstandingForms(db, options?)` in `jobhunt-web/src/form-retrieval-d1.ts` is an explicit, locally testable entry point for a subsequent internal scheduled handler. Pass an isolated local D1 binding, optionally a fixture `request` and deterministic `now`. Default `limit` is 1; accepted limits are 1-3. Do not point local experiments at the configured remote binding. No scheduling or HTTP endpoint is installed.

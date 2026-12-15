@@ -1,7 +1,6 @@
-import { screenTitle, type TitleScreening } from './title-screening';
+import { screenTitle, SCREENING_VERSION, type TitleScreening } from './title-screening';
 
-// Increment when screenTitle changes. Older workers must never downgrade a newer result.
-export const SCREENING_VERSION = 1;
+export { SCREENING_VERSION };
 const MAX_POSTINGS = 12;
 
 interface Posting {
