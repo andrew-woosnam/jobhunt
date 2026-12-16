@@ -77,6 +77,38 @@ Use the [Worker scheduling guidance](README.md#scheduled-worker-execution) for d
 | JH-039 | Verify D1 retrieval-to-drafting cadence | Observe newly eligible work, fit ordering and delayed work across retrieval/classification/drafting runs, without strict schedule ordering, duplicates, lost work or blocked-listing starvation. Legacy empty-queue baseline JH-038 does not satisfy this. Depends on JH-034/JH-063. |
 | JH-065 | Final reconciliation and Sheets retirement | After all necessary workflows and manual operations work without Sheets, take a fresh private backup, reconcile final deltas including drafts/history/decisions and verify one operational source of truth. Verify the deployed revision and reconcile final private data against the current schema. Retire Sheets dependencies and obsolete Apps Script triggers/AI responsibilities only after replacement verification; no permanent dual writes. Depends on JH-039/JH-046/JH-062/JH-064/JH-016/JH-031 and verified AI consumers. Retirement and live changes require explicit authorization. |
 
+### Code health and maintainability
+
+Work alongside the operational migration, which retains priority. These tickets add no migration prerequisites. Keep remote-backed development as the default. JH-065 owns retirement of obsolete Sheets implementations and migration compatibility code.
+
+**High-value housekeeping.** Deliver each ticket independently.
+
+| ID | Deliverable | Acceptance criteria / dependencies |
+|---|---|---|
+| JH-079 | Automate existing verification in CI | On relevant pushes and pull requests, run the [Worker checks](README.md#worker-development-and-staged-rollout) in GitHub Actions with `npm ci`, source and test TypeScript checks and `npm test -- --run` (SQLite migrations and Worker tests). Use synthetic data and isolated local D1. Fail the job on any error. No production credentials, remote writes, deployment or coverage thresholds. |
+| JH-080 | Consolidate application mutation paths | Identify callers of the legacy apply, close and status routes in `src/index.ts`. Remove unused routes and delegate required compatibility routes to shared workspace mutations. Verify application identity checks, stale-write rejection, idempotency and date precision across retained paths. Test lifecycle changes and guarded Undo (JH-069). Posting closure must leave application state unchanged. |
+| JH-081 | Distinguish save outcomes from refresh failures | In `public/app.js`, report confirmed saves even if refresh or rendering fails. Offer refresh without resubmitting. Explain confirmed rejections. If the response is lost, show that the outcome is uncertain and read back state before offering a retry. Preserve guarded Undo for identifiable, confirmed lifecycle changes. Simulate each failure and verify recovery without duplicate writes. |
+
+**Shared domain rules.** Consolidate each rule as related features change. Prefer small domain modules and shared SQL predicates. Replace duplicate definitions where practical and test agreement across the API, UI and applicable automated consumers.
+
+| ID | Deliverable | Acceptance criteria / dependencies |
+|---|---|---|
+| JH-082 | Share Queue membership rules | Verify History contains exactly the listings outside the Queue. Test applications with and without dates and both date-only and timestamped closures and dismissals. Verify a workflow can skip an ineligible listing without removing it from the Queue. |
+| JH-083 | Share application status validation | Use one set of supported statuses for new transitions and UI choices. Test that imported custom statuses remain visible and filterable, can transition to supported values and cannot be assigned as new statuses. Preserve guarded restoration through Undo. |
+| JH-084 | Share effective fit ordering | Verify manual overrides take precedence over assessed fit and fit-first consumers rank Strong, Good, Stretch, then unrated. Unknown preparation must keep a listing in its fit group. Preserve workflow-specific tie-breakers. |
+| JH-085 | Share question disposition rules | Verify nonblank drafts take precedence and undrafted questions distinguish Not Needed, Needs Input and pending work consistently in grouping and work selection (JH-041). JH-060 owns routine classification. |
+| JH-086 | Share preparation coverage rules | Use JH-059's authoritative `application_forms.field_count`. Verify counts and readiness for retrieved forms with zero fields, partial drafts and complete drafts. Missing, failed or inconsistent retrieval must never imply readiness. |
+
+**Frontend extraction.** Move responsibilities out of `public/app.js` as features evolve, only where this reduces coupling. Use native JavaScript modules, reuse the rules above and preserve styling and behavior. Test each boundary independently and run the affected [browser checks](docs/ux/PLAN.md#evidence-and-reproduction) with `jobhunt-web/scripts/verify-ux.cjs`.
+
+| ID | Deliverable | Acceptance criteria / dependencies |
+|---|---|---|
+| JH-087 | Isolate workspace API requests | Move workspace and company reads and change requests out of rendering code. With stubbed requests, verify payloads, successful responses, HTTP errors and transport failures without loading the UI. |
+| JH-088 | Isolate workspace normalization | Map API fixtures to listing and question data without mutating view state. Verify question grouping, missing salary bounds, date precision and unknown coverage. |
+| JH-089 | Extract Queue and History filtering and sorting | Pass listings and view options explicitly. Test returned IDs and order for combined search and filters, cleared filters, sort ties and missing values. JH-074 owns the employer approval filter. |
+| JH-090 | Isolate lifecycle changes and Undo | Separate change and Undo orchestration from rendering. With stubbed requests and refreshes, verify identity guards, duplicate-click protection and selection after apply and Undo. Preserve JH-081 recovery behavior. |
+| JH-091 | Isolate company editing | Move screening profile rendering and edit handlers alongside the existing Companies UI in `public/companies.js`. Verify company switching, unsaved-edit protection, nullable approval, save, cancel and focus return. Company creation stays with JH-062. |
+
 ## Consolidated / supporting work
 
 | ID | Concern | Treatment |
