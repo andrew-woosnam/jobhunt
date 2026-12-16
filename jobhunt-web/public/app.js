@@ -645,7 +645,10 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape') {
 		if ($('modal-root').children.length) closeModal();
-		else if (state.queueMenu) {
+		else if (!$('settings-menu').hidden) {
+			closeSettings();
+			$('preferences').focus();
+		} else if (state.queueMenu) {
 			state.queueMenu = null;
 			render();
 		} else if (state.menu) {
@@ -656,6 +659,19 @@ document.addEventListener('keydown', (e) => {
 });
 $('brand').innerHTML = icon('briefcase') + 'Job Hunt';
 $('preferences').innerHTML = icon('settings');
+const appearance = $('appearance');
+for (const radio of appearance.querySelectorAll('input')) {
+	radio.checked = radio.value === (document.documentElement.dataset.theme || 'system');
+}
+appearance.onchange = (e) => {
+	const theme = e.target.value;
+	if (theme === 'system') delete document.documentElement.dataset.theme;
+	else document.documentElement.dataset.theme = theme;
+	try {
+		if (theme === 'system') localStorage.removeItem('jobhunt-theme');
+		else localStorage.setItem('jobhunt-theme', theme);
+	} catch {}
+};
 function closeSettings() {
 	$('settings-menu').hidden = true;
 	$('preferences').setAttribute('aria-expanded', 'false');
@@ -664,6 +680,7 @@ $('preferences').onclick = () => {
 	let m = $('settings-menu');
 	m.hidden = !m.hidden;
 	$('preferences').setAttribute('aria-expanded', String(!m.hidden));
+	if (!m.hidden) appearance.querySelector(':checked').focus();
 };
 document.addEventListener('click', (e) => {
 	if (!e.target.closest('.top-end')) closeSettings();

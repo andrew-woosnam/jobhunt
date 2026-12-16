@@ -252,6 +252,7 @@ const check = (label, test) => {
 	check('Pointer drags pane divider', Number(await divider.getAttribute('aria-valuenow')) > 32);
 	await divider.dblclick();
 	const big = await context.newPage();
+	big.on('pageerror', (e) => errors.push(e.message));
 	const tall = structuredClone(initial);
 	for (let i = 101; i < 140; i++) tall.listings.push({ ...tall.listings[8], id: i });
 	tall.listings[1].notes = 'Synthetic wrapped listing notes.\n'.repeat(100);
@@ -268,6 +269,70 @@ const check = (label, test) => {
 			detail.scrollTop = 200;
 			return first && detail.scrollTop > 0 && list.scrollTop === 200;
 		}),
+	);
+	const settings = big.getByRole('button', { name: 'Settings', exact: true });
+	const radio = (name) => big.getByRole('radio', { name, exact: true });
+	const background = () => big.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
+	await big.emulateMedia({ colorScheme: 'light' });
+	const light = await background();
+	await big.emulateMedia({ colorScheme: 'dark' });
+	const dark = await background();
+	await settings.click();
+	check('System follows live appearance changes by default', light !== dark && (await radio('System').isChecked()));
+	await big.keyboard.press('ArrowDown');
+	check('Keyboard selects Light on a dark system', (await radio('Light').isChecked()) && (await background()) === light);
+	await big.keyboard.press('Escape');
+	check('Escape returns focus to Settings', await settings.evaluate((button) => button === document.activeElement));
+	check(
+		'Appearance changes preserve both pane positions',
+		await big.evaluate(() => document.getElementById('list').scrollTop === 200 && document.getElementById('detail-scroll').scrollTop === 200),
+	);
+	await big.reload();
+	await settings.click();
+	check('Light survives reload', (await radio('Light').isChecked()) && (await background()) === light);
+	await radio('Dark').check();
+	await big.emulateMedia({ colorScheme: 'light' });
+	check('Dark overrides a live system change', (await background()) === dark);
+	await big.route('**/app.js', (route) => route.abort(), { times: 1 });
+	await big.reload();
+	check('Dark is restored before workspace startup', (await background()) === dark);
+	await big.reload();
+	await settings.click();
+	assert.ok(await radio('Dark').isChecked());
+	await radio('System').check();
+	assert.equal(await background(), light);
+	await big.emulateMedia({ colorScheme: 'dark' });
+	check('System resumes following changes', (await background()) === dark);
+	await big.reload();
+	await settings.click();
+	check('System survives reload', await radio('System').isChecked());
+	await big.evaluate(() => localStorage.setItem('jobhunt-theme', 'invalid'));
+	await big.reload();
+	await settings.click();
+	check('Invalid appearance falls back to System', (await radio('System').isChecked()) && (await background()) === dark);
+	await big.addInitScript(() => {
+		Object.defineProperty(window, 'localStorage', {
+			get() {
+				throw new DOMException('Storage unavailable', 'SecurityError');
+			},
+		});
+	});
+	await big.goto(base + '/listings/2');
+	await big.getByRole('button', { name: 'Filter jobs', exact: true }).click();
+	await big.locator('[data-qfilter="Salary recorded"]').check();
+	await big.getByRole('button', { name: 'Filter jobs', exact: true }).click();
+	const draft = big.locator('#answer-3');
+	await draft.fill('Unsaved theme test');
+	const editor = await draft.elementHandle();
+	await settings.click();
+	await radio('Light').check();
+	check(
+		'Blocked storage permits switching without replacing the filtered workspace or draft',
+		(await background()) === light &&
+			(await big.locator('[data-remove-filter="Salary recorded"]').isVisible()) &&
+			(await big.locator('.job.selected').getAttribute('data-job')) === '2' &&
+			(await editor.evaluate((el) => el.isConnected)) &&
+			(await draft.inputValue()) === 'Unsaved theme test',
 	);
 	await big.close();
 	for (const [name, width, height] of [

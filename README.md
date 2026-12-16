@@ -71,7 +71,7 @@ The handler logs the workflow, status and counts for completed and idle runs. It
 
 The Worker serves the Queue and History workspace on `/` and `/history`, with direct listing links at `/listings/:id`. The workspace saves and copies drafts, records application dates and lifecycle decisions, and restores reversible changes through Undo. Settings edit the explicit decision and metadata on existing employer records. See [the design, preview and verification notes](docs/ux/PLAN.md).
 
-The workspace follows the system light or dark appearance using CSS `color-scheme` and `light-dark()`.
+The workspace follows your system appearance by default using CSS `color-scheme` and `light-dark()`. Choose **Light** or **Dark** under **Settings → Appearance** to override it in this browser. Choose **System** to follow the device again. If browser storage is unavailable, changes last until reload.
 
 **Smart priority** sorts the Queue by Strong, Good, Stretch, then unassessed fit. Manual fit overrides take precedence. Within each fit, ready listings come first, followed by those with the fewest outstanding answers, then those with unknown effort. The Queue derives readiness from retrieved forms and their matching question records. Newer listings (higher IDs) break ties.
 
