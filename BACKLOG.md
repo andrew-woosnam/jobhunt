@@ -110,6 +110,10 @@ Defer additional ATS providers and configurable screening criteria until observe
 
 ## Done
 
+### JH-078 — Show employer monitoring in Companies (done in source)
+
+**Verified locally (2026-12-16).** The [directory](docs/ux/PLAN.md#companies-monitoring) shows enrollment gaps, conservative refresh health across boards, reasons from JH-077, eligibility and linked active Queue listings. Both TypeScript checks, 246 Worker tests, six SQLite checks and 94 Chromium checks passed with synthetic data. JH-063 still needs production evidence. Availability remains JH-045.
+
 ### JH-077 — Persist the latest discovery failure reason (done in source)
 
 **Verified locally (2026-12-16).** Migration 0013 adds a nullable, constrained reason code. Synthetic tests cover legacy failures, HTTP, validation and storage errors, stale claims, approval loss, rollback, retries and clearing on success or deferral. The [rollout instructions](README.md#worker-development-and-staged-rollout) require migration before deployment. JH-063 tracks live verification.

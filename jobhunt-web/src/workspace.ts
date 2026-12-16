@@ -10,6 +10,9 @@
 	options: string | null;
 }
 
+export const queueWhere = `l.closed_at IS NULL AND l.closed_on IS NULL AND l.dismissed_at IS NULL AND l.dismissed_on IS NULL
+  AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id=l.id)`;
+
 export async function workspaceData(db: D1Database) {
 	const [listings, questionRows, companies] = await db.batch<Record<string, unknown>>([
 		db.prepare(
@@ -45,8 +48,8 @@ export async function workspaceData(db: D1Database) {
 
 export function workspacePage() {
 	return new Response(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Hunt</title><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head><body>
-    <div class="shell"><header class="top"><div class="brand" id="brand">Job Hunt</div><nav class="nav" aria-label="Main navigation"><button data-nav="queue" class="active">Queue</button><button data-nav="history">History</button></nav><div class="top-end"><div class="dropdown"><button class="icon-button" id="preferences" title="Settings" aria-label="Settings" aria-expanded="false"></button><div id="settings-menu" class="menu" hidden>
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Hunt</title><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"><script src="/companies.js" defer></script><script src="/app.js" defer></script></head><body>
+    <div class="shell"><header class="top"><div class="brand" id="brand">Job Hunt</div><nav class="nav" aria-label="Main navigation"><button data-nav="queue" class="active">Queue</button><button data-nav="history">History</button><button data-nav="companies">Companies</button></nav><div class="top-end"><div class="dropdown"><button class="icon-button" id="preferences" title="Settings" aria-label="Settings" aria-expanded="false"></button><div id="settings-menu" class="menu" hidden>
       <fieldset id="appearance">
         <legend>Appearance</legend>
         <label><input type="radio" name="theme" value="system" checked>System</label>
@@ -54,7 +57,7 @@ export function workspacePage() {
         <label><input type="radio" name="theme" value="dark">Dark</label>
       </fieldset>
       <button id="screening">Screening profile</button>
-    </div></div></div></header><main class="main" id="main" aria-busy="true"><div class="empty" role="status">Loading listings…</div></main></div><div id="toast" class="toast" role="status" hidden></div><div id="modal-root"></div><noscript>JavaScript is required for the application workspace.</noscript></body></html>`,
+    </div></div></div></header><main class="main" id="main" aria-busy="true"><div class="empty" role="status">Loading workspace…</div></main></div><div id="toast" class="toast" role="status" hidden></div><div id="modal-root"></div><noscript>JavaScript is required for the application workspace.</noscript></body></html>`,
 		{
 			headers: {
 				'Content-Type': 'text/html; charset=utf-8',

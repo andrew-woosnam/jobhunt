@@ -1,6 +1,7 @@
 import { discoverApprovedBoard } from './discovery';
+import { companyDirectory } from './companies';
 import { screenOutstandingPostings } from './title-screening-d1';
-import { newApplicationId, workspaceData, workspaceMutation, workspacePage } from './workspace';
+import { newApplicationId, queueWhere, workspaceData, workspaceMutation, workspacePage } from './workspace';
 
 const applicationStatuses = ['Applied', 'Interviewing', 'Offer', 'Accepted', 'Rejected', 'Withdrawn', 'Closed'];
 
@@ -100,14 +101,14 @@ export default {
 		if (request.method !== 'GET' && request.method !== 'HEAD')
 			return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
 		if (path === '/api/workspace') return Response.json(await workspaceData(env.DB), { headers: { 'Cache-Control': 'private, no-store' } });
+		if (path === '/api/companies') return Response.json(await companyDirectory(env.DB), { headers: { 'Cache-Control': 'private, no-store' } });
 		if (path === '/applications') return Response.redirect(new URL('/history', request.url).href, 308);
-		if (path === '/' || path === '/history') return workspacePage();
+		if (path === '/' || path === '/history' || path === '/companies') return workspacePage();
 		if (path === '/api/listings') {
 			const { results } = await env.DB.prepare(
 				`SELECT l.id,c.name AS company,l.title,l.apply_url,
         coalesce(l.fit_override,l.assessed_fit) AS fit FROM listings l JOIN companies c ON c.id=l.company_id
-        WHERE l.closed_at IS NULL AND l.closed_on IS NULL AND l.dismissed_at IS NULL AND l.dismissed_on IS NULL
-        AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.listing_id=l.id)
+        WHERE ${queueWhere}
         ORDER BY CASE fit WHEN 'Strong' THEN 1 WHEN 'Good' THEN 2 WHEN 'Stretch' THEN 3 ELSE 4 END,
         c.name COLLATE NOCASE,l.title COLLATE NOCASE,l.id`,
 			).all();

@@ -5,7 +5,8 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.UX_PREVIEW_URL || 'http://127.0.0.1:8787';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'Only local previews may be tested');
-const output = path.resolve(__dirname, '../../docs/ux/verification');
+const output = process.env.UX_OUTPUT || path.resolve(__dirname, '../../docs/ux/verification');
+fs.mkdirSync(output, { recursive: true });
 const checks = [];
 const check = (label, test) => {
 	assert.ok(test, label);
@@ -430,8 +431,139 @@ const check = (label, test) => {
 	await edge.getByRole('button', { name: 'Retry', exact: true }).click();
 	await edge.locator('.workspace').waitFor();
 
+	// Companies shares the workspace navigation and editor. Use the actual local D1 snapshot first.
+	const directory = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+	directory.on('pageerror', e => errors.push(e.message));
+	const company = id => directory.locator(`[data-company="${id}"]`);
+	const summary = filter => directory.locator(`[data-company-filter="${filter}"]`);
+	const filter = directory.getByLabel('Filter companies');
+	const search = directory.getByRole('searchbox');
+	const ids = () => directory.locator('[data-company]').evaluateAll(rows => rows.map(r => +r.dataset.company));
+	await directory.goto(base);
+	await directory.locator('.job').first().waitFor();
+	await directory.locator('[data-job="2"]').click();
+	await directory.locator('#answer-3').fill('Unsaved synthetic Companies check');
+	await directory.locator('[data-nav="companies"]').click();
+	await company(1).waitFor();
+	check('Companies navigation and default order', new URL(directory.url()).pathname === '/companies' &&
+		await directory.locator('[data-nav="companies"][aria-current="page"]').isVisible() &&
+		JSON.stringify(await ids()) === JSON.stringify([5,7,12,6,13,4,8,3,1,2]));
+	const snapshot = await (await directory.request.get(base + '/api/companies')).json();
+	const queueIds = (await (await directory.request.get(base + '/api/listings')).json()).map(l => l.id);
+	assert.deepEqual(snapshot.companies.flatMap(c => c.queue.map(l => l.id)).sort(), queueIds.sort());
+	check('Queue counts match the active API including zero', await company(12).locator('td').last().innerText() === '0');
+	check('Gaps start collapsed', !(await directory.locator('#missing').evaluate(d => d.open)));
+	await directory.locator('#missing-label').click();
+	check('Only approved enrollment gaps appear below the directory', (await directory.locator('#missing-rows div').count()) === 2);
+	await filter.selectOption('missing');
+	assert.deepEqual(await ids(), [11,14]);
+	await filter.selectOption('all');
+	check('Excluded boards and unreviewed companies stay outside health totals',
+		(await company(15).innerText()).includes('Excluded') && (await company(16).innerText()).includes('Unreviewed'));
+	await summary('attention').click();
+	check('Summary filters synchronize with selector', await filter.inputValue() === 'attention' &&
+		await summary('attention').getAttribute('aria-pressed') === 'true');
+	await search.fill('tools');
+	assert.deepEqual(await ids(), [8]);
+	check('Mixed board exception and legacy reason are immediately visible', (await company(8).innerText()).includes('Reason not recorded'));
+	await search.fill('unmatched');
+	check('Company search empty state', await directory.getByText('No companies match').isVisible());
+	await search.fill('');
+	await summary('monitored').click();
+	await directory.locator('[data-company-sort="queue"]').click();
+	check('Descending Queue sort places empty queues last', (await ids()).at(-1) === 13);
+	await directory.locator('[data-company-sort="refresh"]').click();
+	check('Newest complete refresh first', (await ids())[0] === 1);
+	await directory.locator('[data-company-sort="refresh"]').click();
+	check('Oldest complete refresh first', (await ids())[0] === 5);
+	const expand = company(8).getByRole('button');
+	await expand.focus();
+	await directory.keyboard.press('Enter');
+	check('Keyboard expansion keeps focus and shows both boards', await expand.evaluate(b => b === document.activeElement) &&
+		await expand.getAttribute('aria-expanded') === 'true' && await directory.locator('.board').count() === 2);
+	await company(1).getByRole('button').press('Space');
+	check('Only one expanded row with careers and direct listing links', await expand.getAttribute('aria-expanded') === 'false' &&
+		await directory.locator('#company-info a[href="/listings/1"]').isVisible() &&
+		await directory.locator('#company-info a[href="https://example.com/careers"]').isVisible());
+	await directory.locator('#edit-company').click();
+	check('Company editor preselects the expanded record', await directory.locator('#profile-company').inputValue() === '1');
+	const saveApproval = async value => {
+		await directory.locator('select[name="approved"]').selectOption(value);
+		await directory.getByRole('button', { name: 'Save changes' }).click();
+		await directory.locator('#profile-form').waitFor({ state: 'hidden' });
+	};
+	await saveApproval('0');
+	check('Removing approval removes the company from monitoring', !(await company(1).count()));
+	await filter.selectOption('all');
+	await company(1).getByRole('button').click();
+	await directory.locator('#edit-company').click();
+	await saveApproval('1');
+	await summary('monitored').click();
+	check('Reapproving restores monitoring without losing enrollment', await company(1).isVisible());
+	await directory.locator('[data-nav="history"]').click();
+	await directory.locator('.hist-row').first().waitFor();
+	await directory.locator('[data-nav="queue"]').click();
+	await directory.locator('.job').first().waitFor();
+	await directory.locator('[data-job="2"]').click();
+	check('Returning via History and Queue preserves unsaved answers',
+		await directory.locator('#answer-3').inputValue() === 'Unsaved synthetic Companies check');
+	await directory.locator('#answer-3').fill(initial.questions.find(q => q.listing_id === 2 && q.position === 3).draft_answer || '');
+
+	// Fix eligibility offsets so the local preview can be reused after a claim expires.
+	const board = id => snapshot.companies.find(c => c.id === id).boards[0];
+	const stamp = h => new Date(snapshot.now + h * 3600000).toISOString();
+	board(5).next_check_at = stamp(2);
+	board(4).next_check_at = stamp(1);
+	for (const [id, hours] of [[1,3],[3,21],[7,12],[12,11]]) {
+		const c = snapshot.companies.find(c => c.id === id);
+		c.status = 'current';
+		c.lastSuccess = snapshot.now - hours * 3600000;
+		Object.assign(board(id), { state: id === 7 ? 'active' : 'recent', last_success_at: stamp(-hours),
+			next_check_at: stamp(id === 7 ? 0.2 : 48 - hours) });
+	}
+	await directory.route('**/api/companies', route => route.fulfill({ json: snapshot }));
+	await directory.goto(base + '/companies');
+	await company(5).waitFor();
+	check('Summary partitions monitored companies', await summary('monitored').locator('strong').innerText() === '10' &&
+		await summary('attention').locator('strong').innerText() === '6' && await summary('current').locator('strong').innerText() === '4');
+	check('Retry and import eligibility differ', (await company(5).innerText()).includes('Retry eligible in 2h') &&
+		(await company(4).innerText()).includes('Next check eligible in 1h'));
+	check('Claims never show the old failure or a lease as eligibility',
+		(await company(7).innerText()).includes('Refresh in progress') && !/eligible|failed/.test(await company(7).innerText()) &&
+		(await company(13).innerText()).includes('Retry eligible now'));
+	check('Waiting and due are distinct from a failure', (await company(6).innerText()).includes('Awaiting first refresh') &&
+		(await company(2).innerText()).includes('Refresh due') && (await company(2).innerText()).includes('hourly run'));
+	for (const [width, height] of [[1440,900],[1280,800],[390,844],[320,740]]) {
+		await directory.setViewportSize({ width, height });
+		check('Directory fits at ' + width, await directory.evaluate(() => document.body.scrollWidth <= innerWidth &&
+			document.querySelector('#main').scrollWidth <= innerWidth));
+	}
+	await directory.emulateMedia({ colorScheme: 'dark' });
+	await company(5).getByRole('button').click();
+	await directory.locator('.board summary').click();
+	check('Mobile technical details are readable', await directory.getByText('Discovered to date').isVisible() &&
+		await directory.evaluate(() => document.querySelector('#main').scrollWidth <= innerWidth));
+	await summary('current').click();
+	check('Recent count matches filtered rows', (await ids()).length === Number(await summary('current').locator('strong').innerText()));
+	snapshot.companies = [];
+	await directory.reload();
+	await directory.getByText('No companies recorded').waitFor();
+	await directory.unroute('**/api/companies');
+	await directory.route('**/api/companies', r => r.fulfill({ status: 503 }));
+	await directory.reload();
+	await directory.getByRole('alert').waitFor();
+	check('Unavailable monitoring data never appears as zero', !(await summary('monitored').count()));
+	await directory.unroute('**/api/companies');
+	await directory.getByRole('button', { name: 'Retry' }).click();
+	await company(1).waitFor();
+	await company(1).getByRole('button').click();
+	await directory.locator('#company-info a[href="/listings/1"]').click();
+	await directory.locator('.mobile-detail').waitFor();
+	check('Company listing opens the correct mobile Queue detail', await directory.locator('#detail h2').innerText() === 'Tailscale');
+	await directory.close();
+
 	const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-	const referenceUrl = pathToFileURL(path.resolve(output, '../prototype.html')).href;
+	const referenceUrl = pathToFileURL(path.resolve(__dirname, '../../docs/ux/prototype.html')).href;
 	for (const [name, width, height] of [
 		['desktop', 1440, 900],
 		['laptop', 1280, 800],

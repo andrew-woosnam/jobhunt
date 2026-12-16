@@ -91,3 +91,27 @@ INSERT INTO application_questions(listing_id,field_id,position,question,draft_an
 INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer,type,required,disposition) VALUES(16,'q2',2,'Tell us about a challenging engineering problem you solved.','I helped redesign a compatibility service that previously took more than nine hours for large inputs. By changing the underlying algorithm, we brought that down to under ten minutes, making the workflow practical for customers.','textarea',1,'Needs Input');
 INSERT INTO application_questions(listing_id,field_id,position,question,draft_answer,type,required,disposition) VALUES(16,'q3',3,'What do you value in an engineering team?','I appreciate teams that give engineers ownership, value clear communication, and balance quality with the need to make meaningful progress.','textarea',1,'Needs Input');
 INSERT INTO applications(listing_id,status,applied_on) VALUES(16,'Offer','2026-11-24');
+
+-- Synthetic Companies preview. Times are relative to the local seed.
+UPDATE companies SET approved=1 WHERE id IN (4,5,6,7,8,11,12,13,14);
+UPDATE companies SET approved=0 WHERE id=15;
+UPDATE companies SET careers_url='https://example.com/careers' WHERE id=1;
+WITH examples(company_id,provider,age,attempt,due,result,claim,reason) AS (VALUES
+  (1,'ashby',3,3,45,'success',NULL,NULL),
+  (2,'ashby',51,51,-3,'success',NULL,NULL),
+  (3,'greenhouse',21,21,27,'success',NULL,NULL),
+  (4,'ashby',30,1,1,'deferred',NULL,NULL),
+  (5,'greenhouse',76,4,2,'failed',NULL,'not_found'),
+  (6,'ashby',NULL,NULL,NULL,NULL,NULL,NULL),
+  (7,'ashby',12,0,0.25,'failed','running','request'),
+  (8,'greenhouse',55,5,1,'failed',NULL,NULL),
+  (8,'ashby',9,9,39,'success',NULL,NULL),
+  (12,'ashby',11,11,37,'success',NULL,NULL),
+  (13,'greenhouse',NULL,1,-0.75,NULL,'expired',NULL),
+  (15,'ashby',96,96,-48,'success',NULL,NULL)
+)
+INSERT INTO discovery_boards(company_id, provider, board_token, last_success_at, last_attempt_at, next_check_at, last_result, attempt_token, last_error_code)
+SELECT company_id, provider, 'synthetic-' || company_id,
+  strftime('%Y-%m-%dT%H:%M:%fZ','now', -age || ' hours'),
+  strftime('%Y-%m-%dT%H:%M:%fZ','now', -attempt || ' hours'),
+  strftime('%Y-%m-%dT%H:%M:%fZ','now', due || ' hours'), result, claim, reason FROM examples;

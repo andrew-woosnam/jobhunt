@@ -1,4 +1,6 @@
 const paths = {
+	warning: '<path d="M10.3 4.7a2 2 0 0 1 3.4 0l8 13.3a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z"/><path d="M12 9v4m0 4h.01"/>',
+	minusCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
 	filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
 	x: '<path d="m6 6 12 12M18 6 6 18"/>',
 	settings:
@@ -157,6 +159,10 @@ function setSelected(id) {
 	else document.querySelector(`[data-job="${id}"]`)?.focus({ preventScroll: true });
 }
 function syncHash() {
+	if (state.view === 'companies') {
+		history.replaceState(null, '', '/companies');
+		return;
+	}
 	history.replaceState(
 		null,
 		'',
@@ -202,12 +208,9 @@ function render() {
 	let oldList = $('list')?.scrollTop || 0,
 		oldDetail = $('detail-scroll')?.scrollTop || 0;
 	let oldSelected = state.selected;
+	updateNavigation();
+	if (state.view === 'companies') return renderCompanies();
 	ensureSelected();
-	document.querySelectorAll('[data-nav]').forEach((b) => {
-		b.classList.toggle('active', b.dataset.nav === state.view);
-		if (b.dataset.nav === state.view) b.setAttribute('aria-current', 'page');
-		else b.removeAttribute('aria-current');
-	});
 	let hist = state.view === 'history';
 	$('main').innerHTML =
 		`${hist ? historyFilters() : ''}<div class="workspace ${hist ? 'history-layout' : ''} ${state.mobileDetail ? 'mobile-detail' : ''}"><aside class="queue" aria-label="${hist ? 'Application history' : 'Job queue'}"><div class="queue-tools"><div class="queue-toolbar"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Search company or role" placeholder="Search company or role…" value="${esc(state.search)}"></label>${hist ? '' : queueControls()}</div>${!hist && state.filters.size ? `<div class="active-filters">${[...state.filters].map((k) => `<button data-remove-filter="${k}" title="Remove ${k}">${k}${icon('x')}</button>`).join('')}</div>` : ''}</div>${hist ? '<div class="hist-columns"><span>Company / role</span><span>Status</span><span style="text-align:right">Date</span></div>' : ''}<div class="${hist ? 'history-list' : 'list'}" id="list">${listMarkup()}</div></aside><div class="pane-divider" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize queue and detail panes" aria-valuemin="25" aria-valuemax="65" aria-valuenow="${paneWidths[state.view]}" title="Drag to resize; double-click to reset"></div><section class="detail" aria-label="Selected job" id="detail">${detailMarkup()}</section></div>`;
@@ -391,7 +394,7 @@ async function lifecycle(kind, j, before, after, label) {
 			busy = true;
 			try {
 				await change(kind, j.id, after, before, result.record.id);
-				await refresh();
+				await refresh(view);
 				state.view = view;
 				state.selected = j.id;
 				state.mobileDetail = mobile;
@@ -551,11 +554,21 @@ async function copyAnswer(i) {
 		notify(ok ? 'Answer copied' : 'Clipboard unavailable');
 	}
 }
+function updateNavigation() {
+	$('main').classList.toggle('directory', state.view === 'companies');
+	document.querySelectorAll('[data-nav]').forEach((b) => {
+		const active = b.dataset.nav === state.view;
+		b.classList.toggle('active', active);
+		if (active) b.setAttribute('aria-current', 'page');
+		else b.removeAttribute('aria-current');
+	});
+}
 function navigate(v) {
-	if (!$('list')) return;
+	if (busy || $('main').getAttribute('aria-busy') === 'true') return;
+	const reload = v === 'companies' || state.view === 'companies' || !$('list');
 	state.linkedListing = null;
 	persistView();
-	if (state.view === v) {
+	if (state.view === v && !reload) {
 		state.mobileDetail = false;
 		render();
 		syncHash();
@@ -568,6 +581,11 @@ function navigate(v) {
 	state.selected = viewMemory[v]?.selected || null;
 	state.mobileDetail = false;
 	state.menu = false;
+	if (reload) {
+		syncHash();
+		load();
+		return;
+	}
 	render();
 	syncHash();
 }
@@ -697,10 +715,10 @@ function screeningProfile(companyId) {
 	modalReturn = document.activeElement;
 	let c = companies.find((c) => c.id === companyId) || companies[0];
 	$('modal-root').innerHTML =
-		`<div class="modal-backdrop profile-backdrop"><section class="profile-panel" role="dialog" aria-modal="true" aria-labelledby="profile-title"><header class="profile-head"><h2 id="profile-title">Screening profile</h2><button class="icon-button" id="close-profile" aria-label="Close screening profile">×</button></header>${c ? `<form id="profile-form"><div class="profile-body"><fieldset><legend>Company decisions</legend><label>Company<select id="profile-company">${companies.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><label>Decision<select name="approved"><option value="" ${c.approved === null ? 'selected' : ''}>Unreviewed</option><option value="1" ${c.approved === 1 ? 'selected' : ''}>Approved</option><option value="0" ${c.approved === 0 ? 'selected' : ''}>Excluded</option></select></label><label>Name<input name="name" required value="${esc(c.name)}"></label><label>Careers URL<input name="careers_url" type="url" value="${esc(c.careers_url || '')}"></label><label>Company description<textarea name="description" rows="4">${esc(c.description || '')}</textarea></label><label>Screening notes<textarea name="notes" rows="4">${esc(c.notes || '')}</textarea></label></fieldset><p class="profile-note">Company decisions are saved here. Automated screening does not yet use these decisions.</p></div><footer class="profile-footer"><button class="btn" type="button" id="cancel-profile">Cancel</button><button class="btn primary" type="submit">Save changes</button></footer></form>` : '<div class="empty">No companies recorded</div>'}</section></div>`;
+		`<div class="modal-backdrop profile-backdrop"><section class="profile-panel" role="dialog" aria-modal="true" aria-labelledby="profile-title"><header class="profile-head"><h2 id="profile-title">Screening profile</h2><button class="icon-button" id="close-profile" aria-label="Close screening profile">×</button></header>${c ? `<form id="profile-form"><div class="profile-body"><fieldset><legend>Company decisions</legend><label>Company<select id="profile-company">${companies.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><label>Decision<select name="approved"><option value="" ${c.approved === null ? 'selected' : ''}>Unreviewed</option><option value="1" ${c.approved === 1 ? 'selected' : ''}>Approved</option><option value="0" ${c.approved === 0 ? 'selected' : ''}>Excluded</option></select></label><label>Name<input name="name" required value="${esc(c.name)}"></label><label>Careers URL<input name="careers_url" type="url" value="${esc(c.careers_url || '')}"></label><label>Company description<textarea name="description" rows="4">${esc(c.description || '')}</textarea></label><label>Screening notes<textarea name="notes" rows="4">${esc(c.notes || '')}</textarea></label></fieldset><p class="profile-note">Only approved companies with an enrolled board are monitored. Changing approval keeps existing enrollments.</p></div><footer class="profile-footer"><button class="btn" type="button" id="cancel-profile">Cancel</button><button class="btn primary" type="submit">Save changes</button></footer></form>` : '<div class="empty">No companies recorded</div>'}</section></div>`;
 	let close = () => {
 		closeModal();
-		$('preferences').focus();
+		if (!companyId) $('preferences').focus();
 	};
 	$('close-profile').onclick = close;
 	if (c) {
@@ -728,6 +746,7 @@ function screeningProfile(companyId) {
 				await refresh();
 				close();
 				render();
+				if (state.view === 'companies') ($('edit-company') || $('company-search')).focus();
 				notify('Company decision saved');
 			} catch (error) {
 				notify(error.message);
@@ -829,17 +848,26 @@ function salaryLane(j) {
 		right = position(b.max ?? b.min);
 	return `<span class="salary-lane" role="img" aria-label="${esc(label)}" title="${esc(label)}"><span class="salary-axis"></span><span class="salary-fill ${b.min === null || b.max === null || b.min === b.max ? 'salary-point' : ''}" style="left:${left}%;width:${Math.max(0, right - left)}%"></span></span>`;
 }
-async function refresh() {
-	let r = await fetch('/api/workspace', { cache: 'no-store' });
-	if (!r.ok) throw new Error('Unable to load listings (' + r.status + '). Retry.');
-	normalize(await r.json());
+async function refresh(view = state.view) {
+	const directory = view === 'companies';
+	const r = await fetch(directory ? '/api/companies' : '/api/workspace', { cache: 'no-store' });
+	if (!r.ok) throw new Error('Unable to load ' + (directory ? 'companies' : 'listings') + ' (' + r.status + '). Retry.');
+	const data = await r.json();
+	if (directory) {
+		if (!Number.isFinite(data.now) || !Array.isArray(data.companies)) throw new Error('Monitoring data unavailable.');
+		companies = data.companies;
+		directoryState.now = data.now;
+	} else normalize(data);
 }
 let modalReturn = null;
 const knownStatuses = new Set(statusList);
 async function load() {
 	try {
+		updateNavigation();
 		$('main').setAttribute('aria-busy', 'true');
+		$('main').innerHTML = '<div class="empty" role="status">Loading workspace…</div>';
 		await refresh();
+		if (state.view === 'companies') return render();
 		let deep = /^\/listings\/(\d+)/.exec(location.pathname);
 		if (deep) {
 			let j = jobs.find((j) => j.id === Number(deep[1]));
@@ -867,7 +895,7 @@ try {
 	state.filters = new Set((saved.filters || []).filter((x) => [...readinessFilters, ...opportunityFilters].includes(x)));
 	if (saved.historyStatuses) state.historyStatuses = new Set(saved.historyStatuses);
 } catch {}
-state.view = location.pathname === '/history' ? 'history' : 'queue';
+state.view = location.pathname === '/companies' ? 'companies' : location.pathname === '/history' ? 'history' : 'queue';
 let hash = location.hash.slice(1).split('/');
 if (['queue', 'history'].includes(hash[0])) state.view = hash[0];
 state.selected = Number(hash[1]) || viewMemory[state.view]?.selected || null;
@@ -904,6 +932,10 @@ function fitRank(j) {
 window.addEventListener('hashchange', () => {
 	let parts = location.hash.slice(1).split('/');
 	if (['queue', 'history'].includes(parts[0])) {
+		if (state.view === 'companies') {
+			location.replace('/' + (parts[0] === 'history' ? 'history' : '') + location.hash);
+			return;
+		}
 		state.view = parts[0];
 		state.selected = Number(parts[1]) || null;
 		state.linkedListing = state.selected;
