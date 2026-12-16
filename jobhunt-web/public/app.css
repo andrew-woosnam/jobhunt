@@ -1,34 +1,35 @@
 :root {
 	color-scheme: light;
-	--bg: #f7f7f4;
-	--paper: #fff;
-	--input: #fbfcfa;
-	--hover: #f4f6f2;
-	--selected: #e4ecdf;
-	--tint: #f4f7f1;
-	--ink: #252b28;
-	--secondary: #535e56;
-	--muted: #606b64;
-	--line: #e3e6e1;
-	--divider: #f0f1ee;
-	--tint-line: #c4d3c0;
-	--control: #828d80;
-	--accent: #35634b;
-	--accent-soft: #eaf1e9;
+	--bg: light-dark(#f7f7f4, #141815);
+	--paper: light-dark(#fff, #1b211d);
+	--input: light-dark(#fbfcfa, #161c18);
+	--hover: light-dark(#f4f6f2, #252d27);
+	--selected: light-dark(#e4ecdf, #293c30);
+	--tint: light-dark(#f4f7f1, #202b23);
+	--ink: light-dark(#252b28, #e3e9e3);
+	--secondary: light-dark(#535e56, #bcc8be);
+	--muted: light-dark(#606b64, #a0aea2);
+	--line: light-dark(#e3e6e1, #343f37);
+	--divider: light-dark(#f0f1ee, #2c352e);
+	--tint-line: light-dark(#c4d3c0, #4c6652);
+	--control: light-dark(#828d80, #788c7c);
+	--accent: light-dark(#35634b, #9ac6a4);
+	--accent-soft: light-dark(#eaf1e9, #293c30);
 	--primary: var(--accent);
-	--primary-hover: #294f3c;
-	--on-primary: #fff;
-	--strong-fit: #507b56;
-	--positive: #6c8972;
-	--salary: #a97c15;
-	--salary-track: #aa7d20;
-	--focus: #527f63;
-	--focus-halo: #70978025;
-	--notice: #263d30;
-	--on-notice: #fff;
-	--backdrop: #17281e55;
-	--elevation: #0002;
-	--shadow: 0 1px 2px #1b30200a;
+	--primary-hover: light-dark(#294f3c, #b2d5b9);
+	--on-primary: light-dark(#fff, #16251a);
+	--strong-fit: light-dark(#507b56, #86b491);
+	--positive: light-dark(#6c8972, #86b491);
+	--salary: light-dark(#a97c15, #d9b66c);
+	--salary-track: light-dark(#aa7d20, #a18a5a);
+	--focus: light-dark(#527f63, #b1d8bb);
+	--focus-halo: light-dark(#70978025, #b1d8bb33);
+	--notice: light-dark(#263d30, #d3e5d6);
+	--on-notice: light-dark(#fff, #16251a);
+	--backdrop: light-dark(#17281e55, #080e0bb3);
+	--elevation: light-dark(#0002, #050a073d);
+	--shadow: 0 1px 2px light-dark(#1b30200a, #050a0726);
+	--danger: light-dark(#a54239, #e6a39a);
 	--radius: 7px;
 	--header: 52px;
 	--pane: 360px;
@@ -38,6 +39,11 @@
 		'Segoe UI',
 		Arial,
 		sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+	}
 }
 * {
 	box-sizing: border-box;
@@ -59,6 +65,8 @@ textarea {
 button {
 	cursor: pointer;
 }
+a:focus-visible,
+summary:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -74,6 +82,10 @@ button {
 button:disabled {
 	opacity: 0.45;
 	cursor: default;
+}
+::placeholder {
+	color: var(--muted);
+	opacity: 1;
 }
 a {
 	color: var(--accent);
@@ -292,6 +304,7 @@ svg {
 	background: var(--paper);
 }
 .search input {
+	color: var(--ink);
 	min-width: 0;
 	width: 100%;
 	border: 0;
@@ -301,7 +314,7 @@ svg {
 }
 .search:focus-within {
 	border-color: var(--focus);
-	box-shadow: 0 0 0 2px var(--focus-halo);
+	box-shadow: 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo);
 }
 .search input:focus-visible {
 	outline: none;
@@ -439,10 +452,9 @@ svg {
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 50%;
+	top: calc(50% - 1px);
 	height: 1px;
 	background: var(--salary-track);
-	transform: translateY(-50%);
 }
 .salary-fill {
 	position: absolute;
@@ -629,8 +641,11 @@ svg {
 	padding: 19px 24px 26px;
 	scrollbar-gutter: stable;
 }
+.detail-scroll[aria-labelledby='tab-Fit'],
 .fit-rationale {
 	background: var(--tint);
+}
+.fit-rationale {
 	border: 1px solid var(--line);
 	border-radius: 6px;
 	padding: 11px 14px;
@@ -724,6 +739,9 @@ svg {
 .answer:focus {
 	background: var(--paper);
 }
+.questions :focus-visible {
+	outline-offset: -2px;
+}
 .q-footer {
 	display: flex;
 	align-items: center;
@@ -797,6 +815,10 @@ svg {
 .menu button:hover {
 	background: var(--hover);
 }
+.menu [data-action='dismissed'],
+.menu [data-action='unapply'] {
+	color: var(--danger);
+}
 .history-tools {
 	display: flex;
 	gap: 7px;
@@ -848,8 +870,12 @@ svg {
 .hist-row.selected {
 	background: var(--accent-soft);
 }
-.hist-row:hover {
+.hist-row:hover:not(.selected) {
 	background: var(--hover);
+}
+.hist-row:focus-visible,
+.detail-scroll:focus-visible {
+	outline-offset: -2px;
 }
 .hist-row strong {
 	display: block;
@@ -1669,7 +1695,10 @@ svg {
 }
 .job .salary-lane.unknown .salary-axis {
 	background: none;
-	border-top: 1px dashed var(--control);
+	border-top: 1px dashed var(--muted);
+}
+.toast button:focus-visible {
+	outline-color: currentColor;
 }
 .toast button {
 	color: inherit;
@@ -1742,6 +1771,7 @@ svg {
 	margin: 12px 0;
 }
 .application-date input {
+	background: var(--input);
 	display: block;
 	padding: 7px;
 	border: 1px solid var(--control);
