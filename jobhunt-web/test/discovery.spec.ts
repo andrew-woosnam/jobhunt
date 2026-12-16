@@ -103,17 +103,48 @@ it('checks the entire board before writing and rotates after a failure', async (
   expect(await discoverApprovedBoard(db, request)).toMatchObject({ added: 1 });
 });
 
+it.each([
+  [404, 'not_found'], [429, 'rate_limit'], [503, 'request'], [504, 'timeout'], [200, 'invalid_response'],
+] as const)('records only the failure classification for HTTP %s, then clears it on deferral', async (status, code) => {
+  await expect(discoverApprovedBoard(db, async () => new Response('private content', { status }), at(0))).rejects.toThrow();
+  expect(await state()).toMatchObject({ last_result: 'failed', last_error_code: code, next_check_at: iso(6) });
+  expect(JSON.stringify(await state())).not.toContain('private content');
+  await discoverApprovedBoard(db, async () => greenhouse(Array.from({ length: 13 }, (_, i) => i + 1)), at(6));
+  expect(await state()).toMatchObject({ last_result: 'deferred', last_error_code: null, next_check_at: iso(8) });
+});
+
+it('does not save a failure after approval is revoked mid-request', async () => {
+  await expect(discoverApprovedBoard(db, async () => {
+    await db.prepare('UPDATE companies SET approved=0 WHERE id=910').run();
+    return new Response('', { status: 429 });
+  }, at(0))).rejects.toThrow('429');
+  expect(await state()).toMatchObject({ last_result: null, last_error_code: null, attempt_token: expect.any(String) });
+  expect(await discoverApprovedBoard(db, async () => greenhouse([]), at(7))).toMatchObject({ status: 'idle' });
+});
+
+it('leaves only an unfinished claim if the failure cannot be saved', async () => {
+  await db.prepare(`CREATE TRIGGER fail_outcome BEFORE UPDATE OF last_result ON discovery_boards
+    BEGIN SELECT RAISE(ABORT, 'failure unavailable'); END`).run();
+  try {
+    await expect(discoverApprovedBoard(db, async () => new Response('', { status: 404 }), at(0))).rejects.toThrow('failure unavailable');
+    expect(await state()).toMatchObject({ attempt_token: expect.any(String), next_check_at: iso(0, 15),
+      last_result: null, last_error_code: null });
+  } finally {
+    await db.prepare('DROP TRIGGER fail_outcome').run();
+  }
+});
+
 it('preserves the last success on failure and clears the failure on a successful six-hour retry', async () => {
   const request = vi.fn(async () => greenhouse([]));
   await discoverApprovedBoard(db, request, at(0));
   await expect(discoverApprovedBoard(db, async () => { throw Error('offline'); }, at(48))).rejects.toThrow('offline');
   expect(await state()).toMatchObject({
-    last_success_at: iso(0), last_attempt_at: iso(48), next_check_at: iso(54), last_result: 'failed', attempt_token: null,
+    last_success_at: iso(0), last_attempt_at: iso(48), next_check_at: iso(54), last_result: 'failed', last_error_code: 'request', attempt_token: null,
   });
   expect(await discoverApprovedBoard(db, request, at(53, 59))).toMatchObject({ status: 'idle' });
   expect(request).toHaveBeenCalledTimes(1);
   await discoverApprovedBoard(db, request, at(54));
-  expect(await state()).toMatchObject({ last_result: 'success', last_success_at: iso(54), next_check_at: iso(102) });
+  expect(await state()).toMatchObject({ last_result: 'success', last_error_code: null, last_success_at: iso(54), next_check_at: iso(102) });
 });
 
 it('retries deferred ingestion in two hours and completes even when the last pass fills the limit', async () => {
@@ -164,7 +195,7 @@ it.each(['success','failure'])('recovers an interrupted claim and fences its lat
   if (outcome === 'failure') await expect(stale).rejects.toThrow('late failure');
   else expect(await stale).toMatchObject({ status: 'ineligible', added: 0 });
   expect(await state()).toMatchObject({
-    last_result: 'success', last_success_at: iso(0, 15), next_check_at: iso(48, 15), attempt_token: null,
+    last_result: 'success', last_error_code: null, last_success_at: iso(0, 15), next_check_at: iso(48, 15), attempt_token: null,
   });
   expect((await db.prepare('SELECT posting_id FROM discovered_postings').all()).results).toEqual([{ posting_id: '2' }]);
 });
@@ -176,7 +207,7 @@ it('rolls back inserts if recording success fails and retries the failed batch',
   try {
     await expect(discoverApprovedBoard(db, request, at(0))).rejects.toThrow('synthetic failure');
     expect(await count()).toBe(0);
-    expect(await state()).toMatchObject({ last_success_at: null, next_check_at: iso(6), last_result: 'failed' });
+    expect(await state()).toMatchObject({ last_success_at: null, next_check_at: iso(6), last_result: 'failed', last_error_code: 'database' });
   } finally {
     await db.prepare('DROP TRIGGER fail_refresh').run();
   }
@@ -191,7 +222,7 @@ it('keeps the committed success if the batch response is lost', async () => {
   });
   try {
     await expect(discoverApprovedBoard(db, async () => greenhouse([42]), at(0))).rejects.toThrow('lost response');
-    expect(await state()).toMatchObject({ last_success_at: iso(0), next_check_at: iso(48), last_result: 'success' });
+    expect(await state()).toMatchObject({ last_success_at: iso(0), next_check_at: iso(48), last_result: 'success', last_error_code: null });
     expect(await count()).toBe(1);
   } finally {
     response.mockRestore();
@@ -284,6 +315,7 @@ it('accepts a complete 2 MiB snapshot and rejects one extra streamed byte before
     },
   }), { headers: { 'Content-Length': '100' } });
   await expect(discoverApprovedBoard(db, request(true), at(0))).rejects.toThrow('exceeds byte limit');
+  expect(await state()).toMatchObject({ last_error_code: 'limit' });
   expect(await count()).toBe(0);
   expect(await discoverApprovedBoard(db, request(false), at(6))).toMatchObject({ added: 1 });
 });

@@ -110,6 +110,10 @@ Defer additional ATS providers and configurable screening criteria until observe
 
 ## Done
 
+### JH-077 — Persist the latest discovery failure reason (done in source)
+
+**Verified locally (2026-12-16).** Migration 0013 adds a nullable, constrained reason code. Synthetic tests cover legacy failures, HTTP, validation and storage errors, stale claims, approval loss, rollback, retries and clearing on success or deferral. The [rollout instructions](README.md#worker-development-and-staged-rollout) require migration before deployment. JH-063 tracks live verification.
+
 ### JH-075 — Schedule the JH-030 processor (done in source)
 
 **Verified locally (2026-12-15).** [Cron dispatch](README.md#scheduled-worker-execution) passed isolated D1 tests for independent execution, bounded progress, completed and empty workloads, and failure propagation in both directions. JH-076 tracks production verification.

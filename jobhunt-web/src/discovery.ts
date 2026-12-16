@@ -1,10 +1,10 @@
-import { fetchBoard, type Board } from './ats-boards';
+import { BoardError, fetchBoard, type Board } from './ats-boards';
 import { novelPostings } from './discovery-sql';
 
 const MAX_INSERTS = 12;
 const HOUR = 60 * 60_000;
 const LEASE = 15 * 60_000;
-const REFRESH = 48 * HOUR;
+export const REFRESH = 48 * HOUR;
 const FAILURE_RETRY = 6 * HOUR;
 const DEFERRED_RETRY = 2 * HOUR;
 
@@ -28,11 +28,12 @@ export async function discoverApprovedBoard(
   if (!board) return { status: 'idle', boardsChecked: 0, added: 0, duplicates: 0, deferred: 0 };
 
   const identity = [board.provider, board.board_token, board.company_id];
+  let writing = false;
   try {
     const postings = await fetchBoard(board, request);
     const snapshot = JSON.stringify(postings);
     // D1 limits each bound string to 2,000,000 bytes, independently of the raw response.
-    if (new TextEncoder().encode(snapshot).byteLength > 2_000_000) throw new Error('Normalized board exceeds D1 byte limit');
+    if (new TextEncoder().encode(snapshot).byteLength > 2_000_000) throw new BoardError('Normalized board exceeds D1 byte limit', 'limit');
 
     const bindings = [...identity, snapshot, board.provider, board.board_token];
     const end = now();
@@ -40,6 +41,7 @@ export async function discoverApprovedBoard(
     const claim = [...identity, token, checkedAt];
     // Recheck approval and ownership in both statements. Count what remains after the
     // bounded insert so an exact-limit or empty pass commits success in the same batch.
+    writing = true;
     const [inserted, saved] = await db.batch<{ deferred: number }>([
       db.prepare(novelPostings + ` INSERT INTO discovered_postings
         (provider, board_token, posting_id, company_id, title, apply_url, location, discovered_at)
@@ -49,7 +51,7 @@ export async function discoverApprovedBoard(
         ORDER BY json_extract(posting,'$.id') LIMIT ?`)
         .bind(...bindings, board.provider, board.board_token, checkedAt, ...claim, MAX_INSERTS),
       db.prepare(novelPostings + `, remaining AS MATERIALIZED (SELECT count(*) AS n FROM novel)
-        UPDATE discovery_boards SET attempt_token=NULL,
+        UPDATE discovery_boards SET attempt_token=NULL, last_error_code=NULL,
           last_result=CASE WHEN (SELECT n FROM remaining)=0 THEN 'success' ELSE 'deferred' END,
           last_success_at=CASE WHEN (SELECT n FROM remaining)=0 THEN ? ELSE last_success_at END,
           next_check_at=CASE WHEN (SELECT n FROM remaining)=0 THEN ? ELSE ? END
@@ -64,9 +66,10 @@ export async function discoverApprovedBoard(
   } catch (error) {
     // A lost response to a committed batch must not replace its result with a failure.
     const end = now();
-    await db.prepare(`UPDATE discovery_boards SET last_result='failed', next_check_at=?, attempt_token=NULL
+    const code = writing ? 'database' : error instanceof BoardError ? error.code : null;
+    await db.prepare(`UPDATE discovery_boards SET last_result='failed', last_error_code=?, next_check_at=?, attempt_token=NULL
       WHERE ${ownsClaim} AND EXISTS (SELECT 1 FROM companies WHERE id=discovery_boards.company_id AND approved=1)`)
-      .bind(iso(end + FAILURE_RETRY), ...identity, token, iso(end)).run();
+      .bind(code, iso(end + FAILURE_RETRY), ...identity, token, iso(end)).run();
     const reason = error instanceof Error ? error.message : 'Request failed';
     throw new Error('Discovery failed for ' + board.provider + '/' + board.board_token + ': ' + reason);
   }

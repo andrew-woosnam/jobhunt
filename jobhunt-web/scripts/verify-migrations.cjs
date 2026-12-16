@@ -37,6 +37,21 @@ test('all migrations apply on an empty database with valid integrity', () => {
   } finally { db.close(); }
 });
 
+test('legacy failures keep their outcome and have no invented reason', () => {
+  const db = database();
+  try {
+    apply(db, migrations.filter(name => name < '0013'));
+    db.exec(`INSERT INTO companies(id,name,approved) VALUES (1,'Example',1);
+      INSERT INTO discovery_boards(provider,board_token,company_id,last_result,next_check_at)
+      VALUES ('ashby','test',1,'failed','2026-12-16T18:26:00Z')`);
+    const before = db.prepare('SELECT * FROM discovery_boards').get();
+    apply(db, migrations.filter(name => name.startsWith('0013')));
+    assert.deepEqual({ ...db.prepare('SELECT * FROM discovery_boards').get() }, { ...before, last_error_code: null });
+    assert.throws(() => db.exec("UPDATE discovery_boards SET last_error_code='raw exception'"), /CHECK/);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});
+
 test('refresh scheduling preserves legacy attempts and screened postings without assuming success', () => {
   const db = database();
   try {

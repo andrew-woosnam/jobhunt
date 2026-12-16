@@ -99,6 +99,8 @@ For environments still upgrading through migration 0008, pause traffic and write
 
 From `jobhunt-web/`, use Git Bash on Windows. Inspect the target database’s migration ledger before selecting upgrade steps. The user reports production migrations through 0012 are applied. Take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
 
+**Discovery failure reasons (JH-077).** Apply [0013](jobhunt-web/migrations/0013_discovery_failure_reason.sql) before deploying this revision. Discovery writes require the new column. The nullable addition accepts old writers, but they cannot maintain reasons. Avoid mixing writer versions because an older writer can leave a stale code. With 0012 confirmed, skip both pre-0008 commands below. Confirm only 0013 is pending and review the private export before applying. Verify the new column and an empty foreign key report before deployment. Deploying this checkout also publishes the pending JH-075 screening trigger, so include that change in rollout authorization.
+
 ```bash
 npx wrangler d1 migrations list jobhunt --remote
 backup_file="$(mktemp -u "${TMPDIR:-/tmp}/jobhunt-before-migrations-XXXXXXXX.sql")"
@@ -108,6 +110,8 @@ npx wrangler d1 execute jobhunt --remote --command "SELECT count(*) AS conflicts
 npx wrangler d1 execute jobhunt --remote --command "SELECT count(*) AS to_transfer FROM listings l WHERE l.retrieved_field_count IS NOT NULL AND NOT EXISTS (SELECT 1 FROM application_forms f WHERE f.listing_id=l.id);"
 # Only during a separately authorized maintenance window, after backup review:
 npx wrangler d1 migrations apply jobhunt --remote
+npx wrangler d1 migrations list jobhunt --remote
+npx wrangler d1 execute jobhunt --remote --command "SELECT name FROM pragma_table_info('discovery_boards') WHERE name='last_error_code';"
 npx wrangler d1 execute jobhunt --remote --command "PRAGMA foreign_key_check;"
 npx wrangler d1 execute jobhunt --remote --command "SELECT name FROM pragma_table_info('listings') WHERE name='retrieved_field_count';"
 npx wrangler d1 execute jobhunt --remote --command "SELECT name FROM pragma_table_info('application_forms') WHERE name='field_count';"
@@ -137,7 +141,7 @@ See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
 
 Migration `0010_approved_board_discovery.sql` adds `discovery_boards` and `discovered_postings`. Enroll a board by recording its verified ATS provider (`ashby` or `greenhouse`), board token and company ID. Enrollment is private operational data. The Worker selects only boards whose company has `approved = 1` and rechecks that mapping after the network request.
 
-The [JH-018 scheduler](jobhunt-web/src/discovery.ts) requires [migration 0012](jobhunt-web/migrations/0012_discovery_refresh.sql). New and migrated boards have a null `next_check_at` and are due immediately. Existing `last_attempt_at` values survive the upgrade without implying success. The Worker takes the earliest due `next_check_at` (null first), breaking ties by oldest attempt, provider and board token. An idle event changes no rows and makes no ATS request.
+The [JH-018 scheduler](jobhunt-web/src/discovery.ts) uses [migration 0012](jobhunt-web/migrations/0012_discovery_refresh.sql) and [0013](jobhunt-web/migrations/0013_discovery_failure_reason.sql). New and migrated boards have a null `next_check_at` and are due immediately. Existing `last_attempt_at` values survive the upgrade without implying success. The Worker takes the earliest due `next_check_at` (null first), breaking ties by oldest attempt, provider and board token. An idle event changes no rows and makes no ATS request.
 
 | Stored `last_result` | What happened | Next eligibility |
 |---|---|---|
@@ -146,6 +150,8 @@ The [JH-018 scheduler](jobhunt-web/src/discovery.ts) requires [migration 0012](j
 | `failed` | Request, validation or database write failed | 6 hours later |
 
 Only a complete reconciliation advances `last_success_at`. The hourly trigger and older due boards can delay the actual check. Each claim updates `last_attempt_at` and sets a unique `attempt_token`. While the token is present, the latest attempt is unfinished, `last_result` describes the previous outcome, and `next_check_at` is the 15-minute lease expiry. A later run can reclaim an expired lease. Only the current claim can save results. Posting inserts and the refresh outcome commit in one [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch).
+
+Migration 0013 adds nullable `last_error_code`. A fenced failure records only a category for a missing board, timeout, rate limit, request failure, unexpected response, processing limit or database write failure. Success and deferral clear the code. Legacy failures show “Reason not recorded.” If recording fails, the unfinished claim can expire without a reported cause.
 
 The pending inbox retains employer, posting identity, application link, title, location when available and discovery time. Existing listings across queue and history are matched by hosted ATS URL variants or the exact published application link. JH-029 tracks the handoff from evaluation to preparation.
 
