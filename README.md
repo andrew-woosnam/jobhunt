@@ -69,7 +69,9 @@ The handler logs the workflow, status and counts for completed and idle runs. It
 
 `jobhunt-web/` contains the TypeScript Worker, Wrangler configuration and Vitest tooling. Recorded synthetic migration and integrity checks are local evidence only. Development does not authorize remote migration, automation changes or deployment. See the backlog for consumer migration and cutover criteria, and the journal for historical verification provenance.
 
-The Worker serves the Queue and History workspace on `/` and `/history`, with direct listing links at `/listings/:id`. The queue derives readiness from retrieved forms and their matching question records, and orders opportunities by fit, remaining work and recency. The workspace saves and copies drafts, records application dates and lifecycle decisions, and restores reversible changes through Undo. Settings edit the explicit decision and metadata on existing employer records. See [the design, preview and verification notes](docs/ux/PLAN.md).
+The Worker serves the Queue and History workspace on `/` and `/history`, with direct listing links at `/listings/:id`. The workspace saves and copies drafts, records application dates and lifecycle decisions, and restores reversible changes through Undo. Settings edit the explicit decision and metadata on existing employer records. See [the design, preview and verification notes](docs/ux/PLAN.md).
+
+**Smart priority** sorts the Queue by Strong, Good, Stretch, then unassessed fit. Manual fit overrides take precedence. Within each fit, ready listings come first, followed by those with the fewest outstanding answers, then those with unknown effort. The Queue derives readiness from retrieved forms and their matching question records. Newer listings (higher IDs) break ties.
 
 `/api/listings` retains its existing response and ordering for active listings. The private workspace uses `GET /api/workspace` for D1 records and `POST /api/workspace/change` for same-origin edits that check the previous values. The legacy apply, close and status form routes remain available. The Worker relies on external Cloudflare Access for authentication.
 

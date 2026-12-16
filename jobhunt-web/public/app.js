@@ -104,8 +104,6 @@ function formLabel(j) {
 }
 const remaining = (j) => (j.qs === null ? Infinity : j.qs.length - drafted(j));
 const strong = (j) => j.fit === 'High';
-const priority = (j) =>
-	j.qs === null ? 5 : strong(j) && remaining(j) === 0 ? 0 : strong(j) && remaining(j) <= 2 ? 1 : remaining(j) === 0 ? 2 : strong(j) ? 3 : 4;
 function visible() {
 	let a = jobs.filter((j) => (state.view === 'queue' ? isQueue(j) : !isQueue(j) && state.historyStatuses.has(j.status)));
 	let search = state.search.trim().toLowerCase();
@@ -122,7 +120,6 @@ function visible() {
 		});
 	const cmp = (a, b) => {
 		let sort = state.sort;
-		if (sort === 'fit') return fitRank(a) - fitRank(b);
 		if (sort === 'remaining') return remaining(a) - remaining(b);
 		if (sort === 'recent') return a.age - b.age;
 		if (sort === 'floor' || sort === 'ceiling') {
@@ -131,7 +128,7 @@ function visible() {
 		}
 		return 0;
 	};
-	return a.sort((a, b) => cmp(a, b) || priority(a) - priority(b) || remaining(a) - remaining(b) || a.age - b.age || a.id - b.id);
+	return a.sort((a, b) => cmp(a, b) || fitRank(a) - fitRank(b) || remaining(a) - remaining(b) || a.age - b.age || a.id - b.id);
 }
 function prepareDetail() {
 	let j = selected();

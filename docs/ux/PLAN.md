@@ -18,7 +18,7 @@ The approved design is `prototype.html` and the six supplied images in `referenc
 ## Evidence and reproduction
 
 - After the salary display correction, 48 Chromium checks, 101 Worker tests and three SQLite migration checks passed. Source and test TypeScript checks passed, and the initial `wrangler deploy --dry-run` built the Worker and both static assets.
-- See the [browser verification results](verification/functional-results.json) and the [side-by-side comparisons](verification/README.md). Browser mutations used a disposable synthetic local D1 database and the checks verified restoration of every seed record.
+- The 2026-12-16 Smart priority correction passed [54 Chromium checks](verification/functional-results.json), including manual fit overrides, unknown effort, alternative sorts, filters and History ordering. The checks used disposable synthetic local D1 data and verified that Undo restored the historical application with a fresh ID and preserved all other values. The [side-by-side comparisons](verification/README.md) show the earlier design review.
 - From `jobhunt-web/` with Node.js 24 or newer, use the commands below. `--persist-to` isolates the preview from the default Wrangler state. Seed once per fresh preview database.
 
 ```powershell

@@ -1,7 +1,9 @@
 {
   "checks": [
     "Synthetic local fixture guard",
-    "Balanced priority covers ready, small effort, incomplete and unavailable forms",
+    "Smart priority orders by effective fit, remaining answers and recency, including unknown effort",
+    "Alternative Queue sorts retain their primary ordering",
+    "Strong fit and awaiting form filters include the manual override",
     "Combined search and filters",
     "Sort selection persisted",
     "First unanswered question expanded",
@@ -19,6 +21,9 @@
     "Unavailable form defaults to Description",
     "An empty salary record is labeled not recorded",
     "Salary filter finds records without usable bounds",
+    "History remains ordered by recorded date and listing ID",
+    "History correction removes the application and returns an open listing to Queue",
+    "Undo restores the historical application with a fresh ID",
     "History lifecycle persists without closure",
     "Posting closure preserves application outcome",
     "History status toggles independently",
@@ -37,6 +42,7 @@
     "mobile no horizontal overflow",
     "Mobile detail replaces queue",
     "Mobile back restores queue",
+    "Good awaiting form precedes Stretch, and Stretch awaiting form precedes unassessed ready",
     "An explicit zero still produces a one-sided bound",
     "A reversed range is flagged for review and excluded from the scale",
     "Outlier salary remains within shared scale",

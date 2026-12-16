@@ -28,6 +28,11 @@ const check = (label, test) => {
 		initial.listings.length === 16 && initial.listings.every((r) => r.apply_url.startsWith('https://example.com/apply/')),
 	);
 	const row = (id) => page.locator(`[data-job="${id}"]`);
+	const jobIds = (view) => view.locator('[data-job]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.job)));
+	const sortBy = async (mode) => {
+		await page.locator('[data-qmenu="sort"]').click();
+		await page.locator(`[data-qsort="${mode}"]`).click();
+	};
 	const selected = () => page.locator('.job.selected').getAttribute('data-job');
 	const settled = () =>
 		page.waitForFunction(() => !document.querySelector('#main[aria-busy="true"]') && document.querySelector('.workspace'));
@@ -39,25 +44,36 @@ const check = (label, test) => {
 	const confirm = () => page.locator('#confirm-modal').click();
 	await page.goto(base);
 	await settled();
-	check(
-		'Balanced priority covers ready, small effort, incomplete and unavailable forms',
-		JSON.stringify(await page.locator('.job').evaluateAll((a) => a.map((x) => Number(x.dataset.job)))) ===
-			JSON.stringify([5, 1, 3, 2, 8, 10, 6, 7, 9, 4]),
-	);
+	// Listing 4 has a Strong override and no form. Listing 8 is ready with Good fit.
+	assert.deepEqual(await jobIds(page), [5, 1, 3, 2, 4, 8, 10, 6, 7, 9]);
+	checks.push('Smart priority orders by effective fit, remaining answers and recency, including unknown effort');
+	await sortBy('remaining');
+	assert.deepEqual((await jobIds(page)).slice(0, 3).sort(), [1, 5, 8]);
+	await sortBy('floor');
+	assert.deepEqual((await jobIds(page)).slice(0, 5).sort(), [1, 2, 4, 6, 7]);
+	await sortBy('ceiling');
+	assert.deepEqual((await jobIds(page)).slice(0, 5), [7, 1, 2, 3, 4]);
+	await sortBy('recent');
+	assert.deepEqual(await jobIds(page), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+	await sortBy('fit');
+	assert.deepEqual((await jobIds(page)).slice(0, 5).sort(), [1, 2, 3, 4, 5]);
+	checks.push('Alternative Queue sorts retain their primary ordering');
 	await page.getByRole('button', { name: 'Filter jobs', exact: true }).click();
-	await page.locator('[data-qfilter="Ready to apply"]').check();
 	await page.locator('[data-qfilter="Strong fit only"]').check();
+	await page.locator('[data-qfilter="Awaiting form"]').check();
+	assert.deepEqual(await jobIds(page), [4]);
+	checks.push('Strong fit and awaiting form filters include the manual override');
+	await page.locator('[data-qfilter="Awaiting form"]').uncheck();
+	await page.locator('[data-qfilter="Ready to apply"]').check();
 	await page.getByRole('button', { name: 'Filter jobs', exact: true }).click();
 	await page.getByRole('searchbox').fill('Tailscale');
 	check('Combined search and filters', (await page.locator('.job').count()) === 1);
-	await page.locator('[data-qmenu="sort"]').click();
-	await page.locator('[data-qsort="ceiling"]').click();
+	await sortBy('ceiling');
 	check('Sort selection persisted', (await page.locator('[data-qmenu="sort"]').getAttribute('title')) === 'Sort: Highest salary ceiling');
 	await page.locator('[data-remove-filter="Ready to apply"]').click();
 	await page.locator('[data-remove-filter="Strong fit only"]').click();
 	await page.getByRole('searchbox').fill('');
-	await page.locator('[data-qmenu="sort"]').click();
-	await page.locator('[data-qsort="priority"]').click();
+	await sortBy('priority');
 	await row(2).click();
 	check('First unanswered question expanded', (await page.locator('[data-question="3"]').getAttribute('aria-expanded')) === 'true');
 	await page.locator('#answer-3').fill('Synthetic saved UX answer');
@@ -128,6 +144,8 @@ const check = (label, test) => {
 	await page.locator('[data-qfilter="Salary unavailable"]').uncheck();
 	await page.locator('[data-qmenu="filter"]').click();
 	await page.locator('[data-nav="history"]').click();
+	assert.deepEqual(await jobIds(page), [14, 15, 16, 13, 12, 11]);
+	checks.push('History remains ordered by recorded date and listing ID');
 	await row(11).click();
 	await page.getByRole('button', { name: 'More actions', exact: true }).click();
 	await page.getByRole('button', { name: 'Mark as unapplied', exact: true }).click();
@@ -136,8 +154,11 @@ const check = (label, test) => {
 	check('History correction removes the application and returns an open listing to Queue',
 		(await data()).listings.find((r) => r.id === 11).status === null && (await row(11).count()) === 0);
 	await undo();
-	check('Undo restores the historical status and application date',
-		(await data()).listings.find((r) => r.id === 11).applied_on === initial.listings.find((r) => r.id === 11).applied_on);
+	const restored = (await data()).listings.find((r) => r.id === 11);
+	const original = initial.listings.find((r) => r.id === 11);
+	check('Undo restores the historical application with a fresh ID',
+		Number.isSafeInteger(restored.application_id) && restored.application_id !== original.application_id);
+	assert.deepEqual(restored, { ...original, application_id: restored.application_id });
 	await page.locator('#change-status').selectOption('Interviewing');
 	await confirm();
 	await toast('interviewing');
@@ -289,6 +310,11 @@ const check = (label, test) => {
 	await page.keyboard.press('Escape');
 	const edge = await context.newPage();
 	const edgeData = structuredClone(initial);
+	edgeData.listings.push(
+		{ ...initial.listings[4], id: 17, fit: 'Stretch' },
+		{ ...initial.listings[8], id: 18, fit: 'Stretch' },
+		{ ...initial.listings[4], id: 19, fit: null },
+	);
 	edgeData.listings[0].salary_max = 5000000;
 	edgeData.listings[1].salary_min = null;
 	edgeData.listings[1].salary_max = 0;
@@ -298,6 +324,8 @@ const check = (label, test) => {
 	await edge.route('**/api/workspace', (r) => r.fulfill({ json: edgeData }));
 	await edge.goto(base);
 	await edge.locator('.job').first().waitFor();
+	assert.deepEqual((await jobIds(edge)).slice(-4), [9, 17, 18, 19]);
+	checks.push('Good awaiting form precedes Stretch, and Stretch awaiting form precedes unassessed ready');
 	const outlier = edge.locator('[data-job="1"] .salary-fill');
 	check('An explicit zero still produces a one-sided bound', (await edge.locator('[data-job="2"] .salary-point').count()) === 1);
 	check('A reversed range is flagged for review and excluded from the scale', (await edge.locator('[data-job="3"] .salary-lane').getAttribute('aria-label')) === 'Salary needs review' && (await edge.locator('[data-job="3"] .salary-fill').count()) === 0);
@@ -366,7 +394,7 @@ const check = (label, test) => {
 	const after = await data();
 	check(
 		'Workflow tests restored synthetic application and draft records',
-		JSON.stringify(after.listings) === JSON.stringify(initial.listings) &&
+		JSON.stringify(after.listings) === JSON.stringify(initial.listings.map((r) => r.id === 11 ? restored : r)) &&
 			JSON.stringify(after.questions) === JSON.stringify(initial.questions) &&
 			JSON.stringify(after.companies) === JSON.stringify(initial.companies),
 	);
