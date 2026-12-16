@@ -1,4 +1,5 @@
 import { discoverApprovedBoard } from './discovery';
+import { screenOutstandingPostings } from './title-screening-d1';
 import { newApplicationId, workspaceData, workspaceMutation, workspacePage } from './workspace';
 
 const applicationStatuses = ['Applied', 'Interviewing', 'Offer', 'Accepted', 'Rejected', 'Withdrawn', 'Closed'];
@@ -65,9 +66,29 @@ async function updateListing(request: Request, db: D1Database, id: string, actio
 }
 
 export default {
-    async scheduled(_event, env) {
-        console.info('ATS discovery', await discoverApprovedBoard(env.DB));
-    },
+	async scheduled(event, env) {
+		switch (event.cron) {
+			case '26 * * * *':
+				try {
+					console.info('ATS discovery', await discoverApprovedBoard(env.DB));
+				} catch (error) {
+					console.error('ATS discovery', { status: 'failed' });
+					throw error;
+				}
+				return;
+			case '56 * * * *':
+				try {
+					const counts = await screenOutstandingPostings(env.DB);
+					console.info('Title screening', { status: counts.screened ? 'ok' : 'idle', ...counts });
+				} catch (error) {
+					console.error('Title screening', { status: 'failed' });
+					throw error;
+				}
+				return;
+			default:
+				throw new Error('Unexpected Cron expression: ' + event.cron);
+		}
+	},
 	async fetch(request, env) {
 		const path = new URL(request.url).pathname;
 		if (path === '/api/workspace/change') return workspaceMutation(request, env.DB);

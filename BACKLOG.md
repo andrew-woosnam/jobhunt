@@ -4,17 +4,18 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 ## Now
 
-**Operational progress (user-reported).** The user tested 32 additional boards against the existing adapters and registered the 20 that passed. No application code, schema or schedule changed. Unattended discovery across the expanded set remains unverified.
+**Operational progress (user-reported).** Approximately 249 earlier discoveries remain unscreened after the [initial import](JOURNAL.md#2026-12-15---incremental-discovery-and-title-screening). Scheduled screening is ready for a separately authorized rollout.
 
 | ID | Deliverable | Completion check |
 |---|---|---|
-| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace real Cron events to pending postings and verify bounded progress, unique identities and preserved queue and history. After authorized rollout of JH-018, compare each board’s successful refreshes with the 48-hour target. Check idle runs, retries and overdue boards separately. Measure CPU and D1 row usage on larger boards, including JH-072/JH-073 after rollout. |
+| JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace Cron events to new postings and check unique identities and preserved queue and history. Compare successful refresh intervals with the 48-hour target. Check idle runs, retries and overdue boards. Measure CPU and D1 row usage on larger boards, including JH-072/JH-073. |
+| JH-076 | Verify scheduled title screening in production | After separately authorized rollout of JH-075, confirm both triggers and observe pending work decline in batches of at most 12. Verify new discoveries are screened, current decisions stay unchanged and idle runs do no writes. Check failures, CPU and D1 row usage separately from discovery. |
 
 **Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
 ## Next
 
-Use the existing Worker and native Cron Triggers. Size each handler against current free-tier limits and schedule it independently once ready. External routes require Access or scoped machine authentication.
+Use the [Worker scheduling guidance](README.md#scheduled-worker-execution) for deterministic processors. External routes require Access or scoped machine authentication.
 
 ### 1. Improve board coverage and verify availability
 
@@ -109,25 +110,27 @@ Defer additional ATS providers and configurable screening criteria until observe
 
 ## Done
 
-### JH-018 — Schedule approved board refreshes (done in source)
+### JH-075 — Schedule the JH-030 processor (done in source)
 
-**Implemented locally (2026-12-15).** [Migration 0012 and discovery scheduling](README.md#approved-employer-discovery-jh-012jh-011) keep the hourly trigger and one-board limit. The oldest due approved board runs first. Complete reconciliation schedules the next check in 48 hours, failure in six hours and deferred ingestion in two hours. Only complete checks advance the last success. A 15-minute lease allows recovery after interruption.
+**Verified locally (2026-12-15).** [Cron dispatch](README.md#scheduled-worker-execution) passed isolated D1 tests for independent execution, bounded progress, completed and empty workloads, and failure propagation in both directions. JH-076 tracks production verification.
+
+### JH-018 — Schedule approved board refreshes (deployed)
+
+**Implemented 2026-12-15.** [Migration 0012 and discovery scheduling](README.md#approved-employer-discovery-jh-012jh-011) persist board eligibility, refresh outcomes and recoverable claims.
 
 **Local verification.** Synthetic D1 tests cover idle and empty checks, duplicate-only checks, retry timing, fairness, concurrent claims, late responses, rollback and loss of a committed response. SQLite integrity checks cover fresh and populated upgrades with earlier attempts and screening decisions intact.
 
-**Operational verification outstanding.** No production migration, deployment, schedule change or backfill. JH-063 tracks live behavior and resource usage. Availability remains JH-045.
+JH-063 tracks live behavior and resource usage. Availability remains JH-045.
 
 ### JH-030 — Screen obvious role mismatches (done in source)
 
-**Implemented locally (2026-12-15).** [Migration 0011 and the bounded processor](README.md#title-screening-jh-030) persist the unchanged title screener’s decision, exclusion reason and rule version in the JH-011 inbox. Existing and new discoveries start pending. The processor skips current results, refreshes older versions and keeps excluded identities for deduplication. A stored title change clears stale results. Only current retained postings pass the title check for JH-029.
+**Implemented 2026-12-15.** [Migration 0011 and the bounded processor](README.md#title-screening-jh-030) persist the title decision, exclusion reason and rule version in the JH-011 inbox. JH-075 integrates scheduling. Suitability assessment remains JH-029.
 
 **Synthetic verification.** All 211 Worker tests, four SQLite checks, both TypeScript checks and legacy availability fixtures passed. Coverage includes the populated upgrade, bounded and overlapping passes, changed titles, repeat discovery, failed-batch rollback and preservation of listings, manual fit overrides, applications and drafts.
 
 **Earlier private title replay.** Of 3,608 postings, the original three rules excluded 1,622 (44.96%). Presales and sales engineering accounted for all 48 additional exclusions, bringing the total to 1,670 (46.29%). All 43 Software Engineer II/III or 2/3 postings remained eligible.
 
-**One-off initial inventory (JH-011/JH-030).** The [local utility](README.md#one-off-initial-inventory) previews or inserts new screened postings in bounded batches. Eight isolated tests passed, including Wrangler authentication fallback, duplicate handling, revoked approval, failed boards and interrupted runs. Offline CLI checks used 500 synthetic postings with SQLite and a simulated D1 endpoint. Local Wrangler client setup succeeded without querying production D1. The operational backlog has not been processed by this utility.
-
-**Operational verification outstanding.** No production migration, deployment, scheduling or live processing. CPU and D1 row usage remain unmeasured in production. Suitability assessment remains JH-029.
+**One-off initial inventory (JH-011/JH-030).** The [local utility](README.md#one-off-initial-inventory) previews or inserts new screened postings in bounded batches. Eight isolated tests passed, including Wrangler authentication fallback, duplicate handling, revoked approval, failed boards and interrupted runs. Offline CLI checks used 500 synthetic postings with SQLite and a simulated D1 endpoint.
 
 ### JH-072 — Normalize valid posting URL variants
 
@@ -139,7 +142,7 @@ Verified in source on 2026-12-15. All six public snapshots rejected at 512 KiB p
 
 ### JH-067 — Enable discovery for one approved board
 
-On December 11 the private pre-migration export passed integrity and foreign-key checks. Migration 0010 was applied and one approved employer's verified board was enrolled. The discovery release serves all production traffic. The native hourly schedule at minute 26 UTC was read back from Cloudflare. JH-063 tracks actual execution.
+On December 11 the private pre-migration export passed integrity and foreign-key checks. Migration 0010 was applied and one approved employer's verified board was enrolled. The discovery release received all production traffic. The native hourly schedule at minute 26 UTC was read back from Cloudflare. The user later reported registering 20 of 32 additional boards tested. JH-063 tracks actual execution.
 
 ### JH-071 — Reconcile the deployed workspace
 
@@ -147,7 +150,7 @@ The reproduced December 10 handler matched the active Worker JavaScript module a
 
 ### JH-012 and JH-011 — Approved board discovery in source
 
-Verified on isolated local D1. Migration 0010 records verified boards and keeps newly discovered postings pending evaluation. The Worker checks explicit employer approval before fetching and again before persistence. It rotates boards, validates the complete Ashby or Greenhouse snapshot, skips tracked postings across queue and history, and inserts up to 12 new identities per pass. Synthetic tests cover repeat and overlapping runs, URL variants, approval changes, failure isolation and the scheduled entry point. JH-029 retains the suitability and preparation gate. Production enrollment, deployment and scheduling remain JH-067. Unattended evidence remains JH-063.
+Verified on isolated local D1. Migration 0010 records verified boards and keeps newly discovered postings pending evaluation. The Worker checks explicit employer approval before fetching and again before persistence. It rotates boards, validates the complete Ashby or Greenhouse snapshot, skips tracked postings across queue and history, and inserts up to 12 new identities per pass. Synthetic tests cover repeat and overlapping runs, URL variants, approval changes, failure isolation and the scheduled entry point. JH-029 retains the suitability and preparation gate. JH-067 records the initial deployment and enrollment. Unattended evidence remains JH-063.
 
 ### JH-070 — Remove the confirmed production sample
 

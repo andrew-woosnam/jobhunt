@@ -33,26 +33,35 @@ This is first and foremost a tool to support my own job search. Its effectivenes
 
 ## Architecture and transition
 
-Cloudflare Workers and D1 are the intended operational system. The existing Worker supplies the queue, listing details, saved drafts, application bookkeeping and History. Deterministic automation consumers and final cutover remain outstanding; the legacy Sheets, Apps Script and scheduled ChatGPT workflows have not been retired. D1 backfill is not evidence that automation has switched to D1.
+Cloudflare Workers and D1 are the intended operational system. The existing Worker supplies the queue, listing details, saved drafts, application bookkeeping, History and approved-board discovery. Legacy Sheets, Apps Script and scheduled ChatGPT workflows remain in use during the transition.
 
 - **Existing Worker and D1:** target shared state, interface and deterministic incremental processing, using native Cron Triggers.
 - **Scheduled ChatGPT:** employer research, nuanced listing evaluation and substantive answer drafting. Authenticated scheduled access to the Worker must first be proved (JH-061).
 - **Google Drive and Gmail:** retain candidate materials and correspondence; favor existing Gmail integration for email evidence where practical.
 - **GitHub:** public source, documentation and generic versioned prompts. Private candidate context, credentials and operational data stay outside Git.
 
-The user verified remote D1 inventory on 2026-12-08: 65 companies, 49 listings, 23 applications, 34 application forms and 338 application questions. They verified zero foreign-key violations, missing question metadata, form/question count mismatches or orphan questions, completed a remote backup, and found zero conflicting legacy counts or counts requiring transfer in the JH-059 preflight. These are user-verified operational results, not independently executed tests in this documentation reconciliation. On December 11, a read-only check confirmed migrations 0007, 0008 and 0009 in the production D1 ledger. JH-069 records the December 10 Worker deployment and signed-in History check. JH-071 tracks reconciliation with GitHub.
-
 The user confirms Cloudflare Access protects the existing deployed Worker. This is external protection; application-level identity/authorization is not implemented. Same-origin validation and stale-form checks are not authentication. Every externally accessible route must remain protected by Access or appropriately scoped machine authentication; scheduled ChatGPT connectivity is a separate verification requirement.
 
 ## Intended workflow
 
-Monitor approved employers’ ATS boards alongside broader job discovery. The existing hourly Worker targets a refresh every 48 hours per approved board (JH-018). Availability verification will reuse the same board fetch (JH-045). Scheduled ChatGPT connectivity can be proved in parallel (JH-061).
+Monitor approved employers’ ATS boards alongside broader job discovery. JH-018 targets a successful refresh every 48 hours per board. Availability verification will reuse the same board fetch (JH-045).
 
-The Worker will screen new postings for obvious role mismatches and save the results in D1. Remaining postings, including uncertain cases, follow the existing Fit assessment and listing intake process before automated preparation. The Worker retrieves forms and classifies routine questions, then scheduled ChatGPT drafts substantive answers. Downstream runs pick up outstanding D1 work independently. The backlog tracks implementation and operational verification for each step.
+The Worker screens titles for obvious role mismatches and saves decisions in D1. Retained postings, including uncertain cases, still require Fit assessment and listing intake before automated preparation. The planned handoff uses the Worker for form retrieval and routine classification, then scheduled ChatGPT for substantive drafts.
 
 Employer approval, listing suitability, posting availability, preparation and application lifecycle remain independent. History contains every listing outside the active queue, including never-applied closures and dismissals. Posting closure never implies an application outcome. Application submission, withdrawal and ambiguous status changes remain under human control.
 
-Use ordinary code for deterministic operations and minimize recurring LLM involvement. Prefer the existing Worker, native Cron Triggers and D1; internal scheduled handlers need no external HTTP endpoint or separate Access application. Before implementing bulk operations, verify current Cloudflare free-tier CPU, subrequest, D1 and scheduling limits and size bounded incremental batches accordingly. Do not add Workers, Queues, Durable Objects, paid LLM APIs or orchestration frameworks without demonstrated need. Maintain a single operational source of truth; transitional reconciliation must not become permanent dual writes.
+### Scheduled Worker execution
+
+The [Worker configuration](jobhunt-web/wrangler.jsonc) defines two hourly [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) in UTC. The [scheduled handler](jobhunt-web/src/index.ts) matches the exact `event.cron` expression and runs only the corresponding processor.
+
+| Expression | Work per invocation | Rollout |
+|---|---|---|
+| `26 * * * *` | Discovery checks at most one due approved board and inserts up to 12 new postings. | Deployed (JH-018) |
+| `56 * * * *` | Title screening saves up to 12 decisions without fetching a board. | Verified locally, deployment pending |
+
+Discovery selects due boards from D1. Screening reads pending and outdated decisions from D1, even when discovery was delayed or failed. The 30-minute offset reduces contention, and either processor can run first. Separate triggers isolate failures and CPU budgets. Reserve them for work that needs this isolation given the [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) of five triggers per account and 10 ms CPU per Cron invocation.
+
+The handler logs the workflow, status and counts for completed and idle runs. It logs failures and rethrows the error. Internal triggers require no HTTP endpoint or additional Access application. The [backlog](BACKLOG.md#now) tracks live verification.
 
 ## Development and deployment
 
@@ -84,7 +93,7 @@ History represents every listing outside the active queue, including application
 
 For environments still upgrading through migration 0008, pause traffic and writers while applying the migration and deploying its compatible Worker. Review authentication/access before exposing the mutation routes. Keep backups and operational query output outside this public repository. Applied migrations are tracked by name; never rename or edit them. A failed migration rolls back its own changes; earlier successful migrations remain applied. An old Worker rollback alone is incompatible after column removal.
 
-From `jobhunt-web/`, use Git Bash on Windows. Inspect the target database’s migration ledger before selecting upgrade steps. Production already records 0007 through 0009. A backup is user-confirmed, but take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
+From `jobhunt-web/`, use Git Bash on Windows. Inspect the target database’s migration ledger before selecting upgrade steps. The user reports production migrations through 0012 are applied. Take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
 
 ```bash
 npx wrangler d1 migrations list jobhunt --remote
@@ -114,9 +123,7 @@ AI workflow instructions are being piloted as version-controlled Markdown in [`p
 
 ## Project status and cutover criteria
 
-The December 10 production workspace handler was reproduced from source during JH-071 release reconciliation.
-
-JH-047 through JH-059 provide the Worker scaffold, D1 schema, queue/details/draft display, History and human-confirmed bookkeeping in source. JH-054 through JH-059 have recorded synthetic local verification. The D1 form consumer and bounded retry logic are implemented in source. The approved-board discovery handler is deployed and scheduled. Form retrieval dispatch and the D1 drafting handoff remain open.
+The D1 form consumer and bounded retry logic are implemented in source. Form retrieval dispatch and the D1 drafting handoff remain open.
 
 The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
@@ -126,7 +133,7 @@ See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
 
 Migration `0010_approved_board_discovery.sql` adds `discovery_boards` and `discovered_postings`. Enroll a board by recording its verified ATS provider (`ashby` or `greenhouse`), board token and company ID. Enrollment is private operational data. The Worker selects only boards whose company has `approved = 1` and rechecks that mapping after the network request.
 
-The [JH-018 scheduler](jobhunt-web/src/discovery.ts) requires [migration 0012](jobhunt-web/migrations/0012_discovery_refresh.sql). Both are verified locally only. Each hourly event claims at most one approved board. New and migrated boards have a null `next_check_at` and are due immediately. Existing `last_attempt_at` values survive the upgrade without implying success. The Worker takes the earliest due `next_check_at` (null first), breaking ties by oldest attempt, provider and board token. An idle event changes no rows and makes no ATS request.
+The [JH-018 scheduler](jobhunt-web/src/discovery.ts) requires [migration 0012](jobhunt-web/migrations/0012_discovery_refresh.sql). New and migrated boards have a null `next_check_at` and are due immediately. Existing `last_attempt_at` values survive the upgrade without implying success. The Worker takes the earliest due `next_check_at` (null first), breaking ties by oldest attempt, provider and board token. An idle event changes no rows and makes no ATS request.
 
 | Stored `last_result` | What happened | Next eligibility |
 |---|---|---|
@@ -138,23 +145,21 @@ Only a complete reconciliation advances `last_success_at`. The hourly trigger an
 
 The pending inbox retains employer, posting identity, application link, title, location when available and discovery time. Existing listings across queue and history are matched by hosted ATS URL variants or the exact published application link. JH-029 tracks the handoff from evaluation to preparation.
 
-Production discovery began with migration 0010, one verified board (GitLab) and an hourly Cron Trigger at minute 26 UTC (JH-067). The user now reports 57 approved companies in production D1 and expects 21 registered boards including GitLab. Unattended discovery across the expanded set remains [unverified (JH-063)](BACKLOG.md#now).
+The adapters (JH-072/JH-073) accept Ashby detail, `/apply` and `/application` links under the same board and posting UUID. Greenhouse links must use HTTPS except for the exact CircleCI and Squarespace HTTP templates verified with matching posting IDs. Discovery upgrades those links to HTTPS and checks both versions for duplicates.
 
-The locally verified adapter changes (JH-072/JH-073) accept Ashby detail, `/apply` and `/application` links under the same board and posting UUID. Greenhouse links must use HTTPS except for the exact CircleCI and Squarespace HTTP templates verified with matching posting IDs. Discovery upgrades those links to HTTPS and checks both versions for duplicates.
+A due board costs one public request with a 15-second timeout and normally two D1 calls (claim and batch). A failed batch can require a third call to record the failure. If D1 cannot save the failure, the lease still expires. Source limits are 2 MiB of response bytes and 500 jobs. Oversized, incomplete or inconsistent responses insert no postings. The normalized JSON binding has a separate [D1 limit](https://developers.cloudflare.com/d1/platform/limits/) of 2,000,000 bytes. Measure CPU and row usage during rollout, especially on larger boards. The [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) include 128 MB per isolate and 50 subrequests per invocation.
 
-A due board costs one public request with a 15-second timeout and normally two D1 calls (claim and batch). A failed batch can require a third call to record the failure. If D1 cannot save the failure, the lease still expires. Source limits are 2 MiB of response bytes and 500 jobs. Oversized, incomplete or inconsistent responses insert no postings. The normalized JSON binding has a separate [D1 limit](https://developers.cloudflare.com/d1/platform/limits/) of 2,000,000 bytes. Measure CPU and row usage during rollout, especially on larger boards. The [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) include 10 ms CPU per Cron invocation, 128 MB per isolate and 50 subrequests.
-
-Run `npm test -- --run` in `jobhunt-web/` to exercise the scheduled entry point with mocked ATS responses and isolated D1. Vitest uses `wrangler.local.jsonc` because the pinned local runtime cannot load the production `fetch_redirect_error` flag. The handler reports boards checked, additions, duplicates and deferred postings, and throws on a failed board. Changing the registered boards or the live schedule is a separate operational action.
+Run `npm test -- --run` in `jobhunt-web/` to exercise both Cron expressions with mocked ATS responses and isolated D1. Vitest uses `wrangler.local.jsonc` because the pinned local runtime cannot load the production `fetch_redirect_error` flag.
 
 ### Title screening (JH-030)
 
-[Migration 0011](jobhunt-web/migrations/0011_posting_screening.sql) adds `screening_decision`, `exclusion_reason` and `screening_version` to `discovered_postings`. All three start null for existing and future discoveries. Both retained and excluded postings keep their original identity for deduplication. Changing the stored title clears the outcome. Discovery still skips known identities and does not refresh their titles.
+[Migration 0011](jobhunt-web/migrations/0011_posting_screening.sql) adds `screening_decision`, `exclusion_reason` and `screening_version` to `discovered_postings`. The migration leaves existing postings pending. Incremental discovery inserts new postings with all three fields null. Both retained and excluded postings keep their original identity for deduplication. Changing the stored title clears the outcome. Discovery still skips known identities and does not refresh their titles.
 
-Call [`screenOutstandingPostings(db, { limit: 12 })`](jobhunt-web/src/title-screening-d1.ts) separately from ATS retrieval. The default and maximum are 12, with a minimum of 1. An indexed query selects pending rows first, then older rule versions, oldest discovery first within each group. One transactional batch rechecks each identity, title and previous version before writing. The function returns `screened`, `retained` and `excluded` counts for saved decisions. An idle pass performs no writes.
+The screening trigger calls [`screenOutstandingPostings(db)`](jobhunt-web/src/title-screening-d1.ts) with its default limit (12, configurable from 1 to 12). An indexed query selects pending rows first, then older rule versions, oldest discovery first within each group. One transactional batch rechecks each identity, title and previous version before writing. The function returns `screened`, `retained` and `excluded` counts for saved decisions. An idle pass performs no writes.
 
-For JH-029, select `WHERE screening_decision = 'retain' AND screening_version = ?` with the exported `SCREENING_VERSION` (currently 1). This establishes title eligibility only. Increment the version when [the title rules](jobhunt-web/src/title-screening.ts) change. Screening leaves listings, fit overrides, applications and drafts untouched. The processor has no route or schedule. Migration and processing have been verified locally only.
+For JH-029, select `WHERE screening_decision = 'retain' AND screening_version = ?` with the exported `SCREENING_VERSION` (currently 1). This establishes title eligibility only. Increment the version when [the title rules](jobhunt-web/src/title-screening.ts) change. Screening leaves listings, fit overrides, applications and drafts untouched.
 
-#### One-off initial inventory
+### One-off initial inventory
 
 Run [bulk-discovery.mjs](jobhunt-web/scripts/bulk-discovery.mjs) from `jobhunt-web/` with Node 24.14 or later. Choose one target. The SQLite file must already exist outside the repository. For `--remote`, the script uses the `jobhunt` DB binding in `wrangler.jsonc` and the existing [Wrangler login](https://developers.cloudflare.com/workers/wrangler/commands/general/#auth-token). With multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` explicitly. Environment variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID` and `CLOUDFLARE_API_TOKEN` override the corresponding defaults for the [D1 query API](https://developers.cloudflare.com/api/d1/methods/query/).
 

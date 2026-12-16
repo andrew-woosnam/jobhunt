@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:workers';
 import { applyD1Migrations, createScheduledController } from 'cloudflare:test';
 import worker from '../src/index';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { discoverApprovedBoard } from '../src/discovery';
 import { retrieveOutstandingForms } from '../src/form-retrieval-d1';
+import { SCREENING_VERSION } from '../src/title-screening-d1';
 
 const db = env.DB;
 beforeAll(async () => applyD1Migrations(db, (env as Env & {
@@ -307,15 +308,95 @@ it.each([
   expect(await count()).toBe(0);
 });
 
-it('dispatches a scheduled Worker event to discovery on local D1', async () => {
-  const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(greenhouse([42]));
-  try {
-    await worker.scheduled(createScheduledController(), env);
-    expect(network).toHaveBeenCalledTimes(1);
-    expect(await count()).toBe(1);
-  } finally {
-    network.mockRestore();
-  }
+describe('scheduled Worker dispatch', () => {
+  const run = (cron: string) => worker.scheduled(createScheduledController({ cron }), env);
+  const discover = () => run('26 * * * *');
+  const screen = () => run('56 * * * *');
+  const pending = (id: number) => db.prepare(`INSERT INTO discovered_postings
+    (provider,board_token,posting_id,company_id,title,apply_url,discovered_at)
+    VALUES ('greenhouse','synthetic',?,910,?,?,'2026-12-15T00:00:00Z')`)
+    .bind(String(id), id === 1 ? 'Engineering Manager' : 'Software Engineer', 'https://example.org/' + id);
+  const decisions = async () => (await db.prepare(`SELECT posting_id, screening_decision, screening_version
+    FROM discovered_postings ORDER BY posting_id`).all()).results;
+
+  const info = vi.fn();
+  const error = vi.fn();
+  beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => greenhouse([42]));
+    vi.spyOn(console, 'info').mockImplementation(info.mockClear());
+    vi.spyOn(console, 'error').mockImplementation(error.mockClear());
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('discovers pending postings without screening and reports idle when no board is due', async () => {
+    await discover();
+    expect(info).toHaveBeenCalledWith('ATS discovery', expect.objectContaining({ status: 'ok', added: 1 }));
+    await discover();
+    expect(info).toHaveBeenLastCalledWith('ATS discovery', expect.objectContaining({ status: 'idle' }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await decisions()).toEqual([{ posting_id: '42', screening_decision: null, screening_version: null }]);
+  });
+
+  it('screens at most 12 pending titles per event, skips completed work and leaves a due board alone', async () => {
+    const board = await state();
+    await db.batch(Array.from({ length: 13 }, (_, i) => pending(i + 1)));
+    await screen();
+    expect(info).toHaveBeenCalledWith('Title screening', { status: 'ok', screened: 12, retained: 11, excluded: 1 });
+    expect((await decisions()).filter(row => row.screening_version === SCREENING_VERSION)).toHaveLength(12);
+    await screen();
+    expect(info).toHaveBeenLastCalledWith('Title screening', { status: 'ok', screened: 1, retained: 1, excluded: 0 });
+    const saved = await decisions();
+    expect(saved[0]).toEqual({ posting_id: '1', screening_decision: 'exclude', screening_version: SCREENING_VERSION });
+    await screen();
+    expect(info).toHaveBeenLastCalledWith('Title screening', { status: 'idle', screened: 0, retained: 0, excluded: 0 });
+    expect(await decisions()).toEqual(saved);
+    expect(await state()).toEqual(board);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports an empty inbox without starting discovery', async () => {
+    await screen();
+    expect(info).toHaveBeenCalledWith('Title screening', expect.objectContaining({ status: 'idle' }));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await count()).toBe(0);
+  });
+
+  it('propagates a discovery failure while previously pending titles remain independently screenable', async () => {
+    await pending(1).run();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('synthetic outage'));
+    await expect(discover()).rejects.toThrow(/Discovery failed/);
+    expect(error).toHaveBeenCalledWith('ATS discovery', { status: 'failed' });
+    expect((await decisions())[0].screening_version).toBeNull();
+    const failed = await state();
+    expect(failed).toMatchObject({ last_result: 'failed' });
+    await screen();
+    expect((await decisions())[0].screening_version).toBe(SCREENING_VERSION);
+    expect(await state()).toEqual(failed);
+  });
+
+  it('propagates a screening failure without blocking discovery or losing pending work', async () => {
+    await pending(1).run();
+    await db.prepare(`CREATE TRIGGER fail_screening BEFORE UPDATE OF screening_version ON discovered_postings
+      BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`).run();
+    try {
+      await expect(screen()).rejects.toThrow(/synthetic failure/);
+      expect(error).toHaveBeenCalledWith('Title screening', { status: 'failed' });
+      expect(fetch).not.toHaveBeenCalled();
+      await discover();
+      expect((await decisions()).map(row => row.screening_version)).toEqual([null, null]);
+    } finally {
+      await db.prepare('DROP TRIGGER fail_screening').run();
+    }
+    await screen();
+    expect(info).toHaveBeenLastCalledWith('Title screening', { status: 'ok', screened: 2, retained: 1, excluded: 1 });
+  });
+
+  it('rejects an unknown expression without running either processor', async () => {
+    await pending(1).run();
+    await expect(run('0 * * * *')).rejects.toThrow(/Unexpected Cron/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await decisions())[0].screening_version).toBeNull();
+  });
 });
 
 it('deduplicates a published custom Greenhouse link already present in the tracker', async () => {

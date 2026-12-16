@@ -8,7 +8,7 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-11-29",
 	"compatibility_flags": ["fetch_redirect_error"],
-	"triggers": { "crons": ["26 * * * *"] },
+	"triggers": { "crons": ["26 * * * *", "56 * * * *"] },
 	"observability": {
 		"enabled": true
 	},

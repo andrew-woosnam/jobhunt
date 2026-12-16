@@ -283,3 +283,11 @@ Local requests reproduced the 12 reported outcomes. Six complete boards exceeded
 SurveyMonkey returned zero jobs on Greenhouse and 37 listed jobs on [Ashby](https://jobs.ashbyhq.com/surveymonkey). [Schoolhouse](https://schoolhouse.world/careers) linked to the empty `schoolhouse-world` Ashby board. Postman's Greenhouse endpoint returned 404 while its [Workday board](https://postman.wd108.myworkdayjobs.com/careers) reported 51 openings. No enrollment changes were made.
 
 The largest normalized binding measured 102,447 bytes. In local workerd, three batches of ten replays per snapshot averaged up to 6.8 ms per replay including normalization and serialization. This measures elapsed time without live networking or D1. The [10 ms free Cron CPU budget](https://developers.cloudflare.com/workers/platform/limits/) still needs operational verification. All 138 Worker tests, three SQLite checks and both TypeScript checks passed locally. No deployment or production D1 access.
+
+## 2026-12-15 - Incremental discovery and title screening
+
+The user reports a successful initial bulk import and verified idempotency on repeat. The import screened new identities and left earlier discoveries pending. Same-week discovery is sufficient, so ongoing maintenance targets a successful refresh every 48 hours per board.
+
+Each bounded processor resumes from the due times or screening versions stored in D1, so either can run first. Separate Cron Triggers isolate failures and give screening its own CPU budget even when discovery handles a large board. Staggering reduces contention. The [account limit on triggers](https://developers.cloudflare.com/workers/platform/limits/) warrants reserving them for workflows that benefit from isolation.
+
+The user confirms JH-018 is deployed and migrations through 0012 are applied. Scheduled screening passed local integration tests and awaits deployment. Unattended progress, board refresh intervals and production resource usage still need verification.
