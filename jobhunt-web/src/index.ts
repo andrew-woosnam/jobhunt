@@ -1,5 +1,6 @@
 import { discoverApprovedBoard } from './discovery';
 import { companyDirectory } from './companies';
+import { handleMcp } from './mcp';
 import { screenOutstandingPostings } from './title-screening-d1';
 import { newApplicationId, queueWhere, workspaceData, workspaceMutation, workspacePage } from './workspace';
 
@@ -92,6 +93,7 @@ export default {
 	},
 	async fetch(request, env) {
 		const path = new URL(request.url).pathname;
+		if (path === '/mcp') return handleMcp(request, env);
 		if (path === '/api/workspace/change') return workspaceMutation(request, env.DB);
 		const action = /^\/listings\/([1-9]\d*)\/(apply|close|status)$/.exec(path);
 		if (action) {

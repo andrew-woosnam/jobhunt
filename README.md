@@ -40,7 +40,9 @@ Cloudflare Workers and D1 are the intended operational system. The existing Work
 - **Google Drive and Gmail:** retain candidate materials and correspondence; favor existing Gmail integration for email evidence where practical.
 - **GitHub:** public source, documentation and generic versioned prompts. Private candidate context, credentials and operational data stay outside Git.
 
-The user confirms Cloudflare Access protects the existing deployed Worker. This is external protection; application-level identity/authorization is not implemented. Same-origin validation and stale-form checks are not authentication. Every externally accessible route must remain protected by Access or appropriately scoped machine authentication; scheduled ChatGPT connectivity is a separate verification requirement.
+The user confirms Cloudflare Access protects the deployed Worker. Browser and API routes rely on that external protection. Same-origin validation and stale-form checks do not authenticate users.
+
+The [JH-061.1 connectivity experiment](docs/mcp-poc.md) adds a stateless `/mcp` endpoint in source. It requires a separate Access application and validates the forwarded JWT before any MCP request. Without the private configuration it stays disabled. Its only tool, `ping`, has no database access. ChatGPT authorization, unattended use and production CPU usage still need live verification.
 
 ## Intended workflow
 

@@ -34,7 +34,9 @@ Use the [Worker scheduling guidance](README.md#scheduled-worker-execution) for d
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-061 | Prove scheduled ChatGPT-to-Worker connectivity | Establish that a scheduled ChatGPT task can authenticate to a narrowly scoped Worker route, read outstanding sanitized work and perform an authorized bounded write/read-back. Verify unattended credentials/access behavior, rejection of unauthorized requests and actionable failures. Keep secrets private; existing browser Access protection alone does not prove machine connectivity. No paid LLM API. Failure informs architecture before dependent AI migration. |
+| JH-061 | Prove scheduled ChatGPT-to-Worker connectivity | In progress. The user verified interactive and scheduled read-only calls to OpenAI’s public docs MCP server. Require both Cloudflare experiments below before migrating dependent AI workflows. Keep credentials private and avoid paid inference. |
+| JH-061.1 | Authenticate a scheduled ping | [Transport and Access assertion checks](docs/mcp-poc.md) passed locally with synthetic credentials. Live registration, OAuth, denial and browser isolation, logged interactive and unattended calls, continued access past token expiry and free-tier CPU and volume checks remain open. |
+| JH-061.2 | Verify unattended synthetic D1 mutation | After JH-061.1, read outstanding synthetic work, perform an authorized bounded write and independently verify persistent read-back. Check unauthorized rejection and actionable failures. |
 
 ### 4. Incremental AI responsibilities
 

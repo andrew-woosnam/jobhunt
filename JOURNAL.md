@@ -287,3 +287,9 @@ The user reports a successful initial bulk import and verified idempotency on re
 Each bounded processor resumes from the due times or screening versions stored in D1, so either can run first. Separate Cron Triggers isolate failures and give screening its own CPU budget even when discovery handles a large board. Staggering reduces contention. The [account limit on triggers](https://developers.cloudflare.com/workers/platform/limits/) warrants reserving them for workflows that benefit from isolation.
 
 The user confirms JH-018 is deployed and migrations through 0012 are applied. Scheduled screening passed local integration tests and awaits deployment. Unattended progress, board refresh intervals and production resource usage still need verification.
+
+## 2026-12-16 - JH-061.1 authenticated MCP transport
+
+The user verified interactive and scheduled read-only calls to OpenAI’s public documentation MCP server. To isolate authentication from persistence, the Worker now serves only `ping` over the MCP SDK’s stateless HTTP handler. Access owns OAuth and the Worker verifies the forwarded application JWT against a separate audience and one email. The [live check](docs/mcp-poc.md) must establish whether path-specific discovery works alongside browser Access and whether unattended calls continue past token expiry within the free CPU budget.
+
+Local verification passed 253 Worker tests including seven synthetic MCP checks, six SQLite checks, eight bulk-discovery tests, both TypeScript checks and a Wrangler dry run. The bundled Worker also answered a signed ping in local workerd with mocked keys and no D1 binding. No live configuration or execution. JH-061 remains open through the subsequent synthetic D1 write and read-back experiment.
