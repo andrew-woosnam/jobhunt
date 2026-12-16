@@ -1,1 +1,21 @@
 .tmp/
+
+# Local UX prototypes, design references and browser captures
+*prototype*.html
+*mockup*.html
+prototypes/
+screenshots/
+*screenshot*.png
+*screenshot*.jpg
+*screenshot*.jpeg
+*screenshot*.webp
+/docs/images/baseline-jobs.png
+/docs/ux/**/*.html
+/docs/ux/**/*.png
+/docs/ux/**/*.jpg
+/docs/ux/**/*.jpeg
+/docs/ux/**/*.webp
+/docs/ux/references/
+/docs/ux/verification/
+playwright-report/
+test-results/

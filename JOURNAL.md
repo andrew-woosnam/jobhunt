@@ -18,10 +18,6 @@ The existing system consists of several loosely coordinated components:
 
 Sheets serves as both the operational data store and the user interface. Three independently scheduled AI workflows perform much of the routine maintenance.
 
-![Existing job application tracker with representative records](docs/images/baseline-jobs.png)
-
-*Existing Google Sheets interface, with synthetic data substituted for private application records.*
-
 This arrangement is useful, inexpensive and flexible, but far from hands-off.
 
 ### Product shortcomings

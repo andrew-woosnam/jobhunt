@@ -1,6 +1,6 @@
 # Approved UX integration plan
 
-The approved design is `prototype.html` and the six supplied images in `references/`. Read the prototype and inspected all supplied images before production edits. Rendered and interacted with the prototype in Chromium at 1440×900, 1280×800 and 390×844.
+The original design review used a local HTML prototype and six reference images. The prototype was reviewed in Chromium at 1440×900, 1280×800 and 390×844.
 
 1. **Visual foundation — complete.** Reused the prototype's CSS, icons and markup in the Worker workspace. Inspected the desktop and mobile renders before workflow refinement.
 2. **Application workflow — complete.** Connected Queue to D1. Added smart ordering, combined filters and sorting, a common salary scale, inline answer editing and copying, dated application bookkeeping, automatic progression and persisted undo.
@@ -29,7 +29,7 @@ The supplied Companies prototype sets the three-column layout, summary filters a
 - Companies passed 94 workspace checks in Chromium on 2026-12-16. Compared the collapsed directory with the prototype at 1280×800 and 390×844, checked widths from 320 to 1440, and reviewed mobile technical details in dark mode. The first refresh sort now shows newest successes first. Search, summary filters, keyboard expansion, approval changes, unsaved draft preservation and listing navigation passed on synthetic data.
 
 - After the salary display correction, 48 Chromium checks, 101 Worker tests and three SQLite migration checks passed. Source and test TypeScript checks passed, and the initial `wrangler deploy --dry-run` built the Worker and both static assets.
-- The 2026-12-16 Smart priority correction passed [54 Chromium checks](verification/functional-results.json), including manual fit overrides, unknown effort, alternative sorts, filters and History ordering. The checks used disposable synthetic local D1 data and verified that Undo restored the historical application with a fresh ID and preserved all other values. The [side-by-side comparisons](verification/README.md) show the earlier design review.
+- The 2026-12-16 Smart priority correction passed 54 Chromium checks, including manual fit overrides, unknown effort, alternative sorts, filters and History ordering. The checks used disposable synthetic local D1 data and verified that Undo restored the historical application with a fresh ID and preserved all other values.
 - From `jobhunt-web/` with Node.js 24 or newer, use the commands below. `--persist-to` isolates the preview from the default Wrangler state. Seed once per fresh preview database.
 
 ```powershell
@@ -41,6 +41,8 @@ npx.cmd wrangler dev --config wrangler.local.jsonc --persist-to ../.tmp/ux-previ
 
 Open `http://127.0.0.1:8787`. To regenerate the captures and browser checks, install Playwright and Chromium separately from the app, set `PLAYWRIGHT_MODULE` to the installed Playwright module path if Node cannot resolve it, and run `node jobhunt-web/scripts/verify-ux.cjs` from the repository root while the preview is running.
 
-The Companies fixture uses times relative to seeding. Use a fresh local database for visual comparisons. Set `UX_OUTPUT` to a temporary folder to avoid replacing the earlier verification files. Chromium checks use real local D1 rows for editing, sorting and filtering, then controlled responses for clock-sensitive states and errors.
+The Companies fixture uses times relative to seeding. Use a fresh local database for visual comparisons. The checked-in SQL fixture runs independently of the original design files. Chromium checks use real local D1 rows for editing, sorting and filtering, then controlled responses for clock-sensitive states and errors.
+
+Prototypes, design references, screenshots and generated results stay local. The browser script writes to `docs/ux/verification/` by default. Set `UX_OUTPUT` to change that directory. Reference captures run only when `docs/ux/prototype.html` exists locally. The original fixture generator also needs that prototype and predates the current SQL fixture.
 
 For a later authorized rollout, follow the [backup, migration and deployment sequence](../../README.md#worker-development-and-staged-rollout). Confirm Access covers the Worker and its APIs. Apply 0013 before publishing the new Worker and assets. Smoke test Queue, History, Companies, a direct listing link and both protected reads. Remote state and production behavior remain unverified.

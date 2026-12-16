@@ -562,32 +562,35 @@ const check = (label, test) => {
 	check('Company listing opens the correct mobile Queue detail', await directory.locator('#detail h2').innerText() === 'Tailscale');
 	await directory.close();
 
-	const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-	const referenceUrl = pathToFileURL(path.resolve(__dirname, '../../docs/ux/prototype.html')).href;
-	for (const [name, width, height] of [
-		['desktop', 1440, 900],
-		['laptop', 1280, 800],
-		['mobile', 390, 844],
-	]) {
-		await reference.setViewportSize({ width, height });
+	const prototype = path.resolve(__dirname, '../../docs/ux/prototype.html');
+	if (fs.existsSync(prototype)) {
+		const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const referenceUrl = pathToFileURL(prototype).href;
+		for (const [name, width, height] of [
+			['desktop', 1440, 900],
+			['laptop', 1280, 800],
+			['mobile', 390, 844],
+		]) {
+			await reference.setViewportSize({ width, height });
+			await reference.goto(referenceUrl);
+			await reference.locator('.job').first().waitFor();
+			await reference.screenshot({ path: path.join(output, 'reference-' + name + '.png') });
+			await reference.locator('[data-job="2"]').click();
+			await reference.screenshot({ path: path.join(output, 'reference-' + name + '-detail.png') });
+		}
+		await reference.setViewportSize({ width: 1440, height: 900 });
 		await reference.goto(referenceUrl);
-		await reference.locator('.job').first().waitFor();
-		await reference.screenshot({ path: path.join(output, 'reference-' + name + '.png') });
-		await reference.locator('[data-job="2"]').click();
-		await reference.screenshot({ path: path.join(output, 'reference-' + name + '-detail.png') });
+		await reference.locator('[data-qmenu="filter"]').click();
+		await reference.locator('[data-qfilter="Ready to apply"]').check();
+		await reference.locator('[data-qfilter="Strong fit only"]').check();
+		await reference.screenshot({ path: path.join(output, 'reference-filters.png') });
+		await reference.locator('[data-nav="history"]').click();
+		await reference.locator('[data-job="11"]').click();
+		await reference.screenshot({ path: path.join(output, 'reference-history.png') });
+		await reference.locator('#preferences').click();
+		await reference.locator('#screening').click();
+		await reference.screenshot({ path: path.join(output, 'reference-settings.png') });
 	}
-	await reference.setViewportSize({ width: 1440, height: 900 });
-	await reference.goto(referenceUrl);
-	await reference.locator('[data-qmenu="filter"]').click();
-	await reference.locator('[data-qfilter="Ready to apply"]').check();
-	await reference.locator('[data-qfilter="Strong fit only"]').check();
-	await reference.screenshot({ path: path.join(output, 'reference-filters.png') });
-	await reference.locator('[data-nav="history"]').click();
-	await reference.locator('[data-job="11"]').click();
-	await reference.screenshot({ path: path.join(output, 'reference-history.png') });
-	await reference.locator('#preferences').click();
-	await reference.locator('#screening').click();
-	await reference.screenshot({ path: path.join(output, 'reference-settings.png') });
 	const after = await data();
 	check(
 		'Workflow tests restored synthetic application and draft records',
