@@ -26,7 +26,13 @@ const handler = createMcpHandler(
 	{ maxRequestBodySize: 16 * 1024 },
 );
 
+// Identify shared module state and count MCP entries before any requests can interleave.
+let isolateId: string | undefined;
+let invocation = 0;
+
 export async function handleMcp(request: Request, env: Env): Promise<Response> {
+	isolateId ??= crypto.randomUUID();
+	console.info({ event: 'mcp_request', isolate_id: isolateId, invocation: ++invocation });
 	const denied = await checkMcpAccess(request, env);
 	return denied ?? handler.fetch(request);
 }

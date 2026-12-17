@@ -1,6 +1,6 @@
 # JH-061.1 · Private Jobhunt ping
 
-**Live checks pending.** Use this after separate rollout approval. Keep settings and evidence private. Use synthetic nonces. Stop if any step requires a paid upgrade, broader access or an unapproved release.
+**CPU investigation open.** The user reports successful interactive and unattended pings, including access beyond the initial token lifetime. Obtain separate approval for rollout. Keep settings and evidence private. Use synthetic nonces. Stop if any step requires a paid upgrade, broader access or an unapproved release.
 
 [Cloudflare Access Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) owns discovery, registration, login, token exchange and renewal. Access resolves the opaque bearer token and forwards a [signed application assertion](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/). The Worker validates it on **every** MCP request, including initialization and tool listing. Access can also issue an equivalent assertion for an authorized browser session. The assertion alone cannot prove which flow ran.
 
@@ -81,6 +81,14 @@ After separate authorization, create two temporary one-time ChatGPT tasks with t
 For each run, match a distinct returned ID and timestamp to Worker logs and the task history. Record any human intervention. One unattended success establishes initial connectivity. Success beyond the original 15-minute lifetime shows continued access. Claim token refresh only with independent evidence of a refresh exchange.
 
 For initialization, discovery and each call, inspect [invocation logs and metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/) including first and subsequent requests. Record CPU for the **whole Worker invocation** (JWT verification plus MCP), wall time, requests per run and failures. Check **Metrics → CPU Time**, **Requests** and **Errors → Invocation Statuses** for `exceededCpu` or 1102. Compare account usage with [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) at 10 ms CPU/request, 50 subrequests/request and 100,000 requests/day. Local timings and HTTP success cannot establish compliance. Keep JH-061.1 open until all checks pass. Synthetic D1 writes and read-back belong to JH-061.2.
+
+## 6. Compare first and subsequent MCP requests
+
+1. After an approved rollout, repeat the interactive ping at wide intervals and then in quick succession on the same Worker version. In **Observability → Logs**, find `event=mcp_request`. Use the returned `request_id` to locate a specific successful ping.
+2. Filter by the event’s [`$metadata.requestId`](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#invocation-log-fields) to see all logs for that invocation. Record `$workers.cpuTimeMs`, `$workers.wallTimeMs`, `$workers.outcome` and HTTP status from the invocation log. Flag any `mcp_jwks_fetch` in that group. It marks an outbound signing-key attempt, including failed attempts.
+3. Within each `isolate_id`, compare `invocation = 1` with later entries, separating requests with and without key fetches. Compare successful `tool=ping` calls separately. Initialization, discovery and Worker-side denials also advance the counter. Access denials before the Worker do not.
+
+`isolate_id` is a random label for shared module state. The first MCP entry can follow non-MCP traffic, and overlapping requests can finish out of order. Neither spacing nor the first visible log proves a fresh physical isolate. Whole-invocation CPU can show correlation but cannot isolate the cost of JWT verification, key retrieval or SDK setup.
 
 ## Disable or roll back
 

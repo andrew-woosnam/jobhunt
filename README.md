@@ -42,7 +42,7 @@ Cloudflare Workers and D1 are the intended operational system. The existing Work
 
 The user confirms Cloudflare Access protects the deployed Worker. Browser and API routes rely on that external protection. Same-origin validation and stale-form checks do not authenticate users.
 
-The [JH-061.1 connectivity experiment](docs/mcp-poc.md) adds a stateless `/mcp` endpoint in source. It requires a separate Access application and validates the forwarded JWT before any MCP request. Without the private configuration it stays disabled. Its only tool, `ping`, has no database access. ChatGPT authorization, unattended use and production CPU usage still need live verification.
+The [JH-061.1 connectivity experiment](docs/mcp-poc.md) adds a stateless `/mcp` endpoint. It requires a separate Access application and validates the forwarded JWT on every MCP request. Without the private configuration it stays disabled. Its only tool, `ping`, has no database access. The user reports successful interactive and unattended ChatGPT pings. Whether elevated CPU usage correlates with first MCP requests or signing-key fetches remains open.
 
 ## Intended workflow
 

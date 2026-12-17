@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 
 // Optional Worker secrets. A deployment without the experiment must still serve the UI.
 declare global {
@@ -42,7 +42,15 @@ export async function checkMcpAccess(request: Request, env: Env): Promise<Respon
 	if (!assertion) return unauthorized();
 	const issuer = `https://${team}.cloudflareaccess.com`;
 	if (keys?.issuer !== issuer) {
-		keys = { issuer, resolve: createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer)) };
+		keys = {
+			issuer,
+			resolve: createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer), {
+				[customFetch](url, options) {
+					console.info({ event: 'mcp_jwks_fetch' });
+					return fetch(url, options);
+				},
+			}),
+		};
 	}
 	try {
 		const { payload } = await jwtVerify(assertion, keys.resolve, {
