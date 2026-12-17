@@ -37,6 +37,39 @@ test('all migrations apply on an empty database with valid integrity', () => {
   } finally { db.close(); }
 });
 
+test('experiences preserve partial dates and supplied identities and validate incomplete records', () => {
+  const db = database();
+  try {
+    apply(db, migrations);
+    db.exec(`INSERT INTO candidate_employments(id,employer,role,start_date,end_date)
+      VALUES (1,'Example','Developer','2021-12','2021'), (2,'Example','Engineer','2022',NULL)`);
+    const insert = db.prepare('INSERT INTO candidate_experiences(id,employment_id,title) VALUES (?,?,?)');
+    insert.run('EX-001', 1, 'First');
+    const row = db.prepare('SELECT * FROM candidate_experiences').get();
+    assert.equal(row.id, 'EX-001');
+    assert.equal(row.status, 'needs-detail');
+    assert.equal(row.tags, '[]');
+    assert.equal(row.archived_at, null);
+    assert.equal(new Date(row.created_at).toISOString(), row.created_at);
+    assert.equal(row.updated_at, row.created_at);
+    assert.throws(() => insert.run('EX-001', 2, 'Duplicate'), /UNIQUE/);
+    assert.throws(() => insert.run('Missing', 3, 'Other'), /FOREIGN KEY/);
+    assert.throws(() => insert.run(' ', 2, 'Blank'), /CHECK/);
+    assert.throws(() => insert.run('Untitled', 2, ' '), /CHECK/);
+    for (const value of ['2020', '2021-11', '2021-13', '2021-12-32', 'unknown']) {
+      assert.throws(() => db.prepare('UPDATE candidate_employments SET end_date=? WHERE id=1').run(value), /CHECK/);
+    }
+    for (const tags of ['bad', '{}', '["test",42]', '[null]', '[["test"]]']) {
+      assert.throws(() => db.prepare('UPDATE candidate_experiences SET tags=?').run(tags), /CHECK|JSON|tags/);
+    }
+    assert.throws(() => db.exec(`INSERT INTO candidate_experiences(id,employment_id,title,tags)
+      VALUES ('test',2,'Test','[false]')`), /tags/);
+    assert.throws(() => db.exec("UPDATE candidate_experiences SET status='unknown'"), /CHECK/);
+    assert.throws(() => db.exec("UPDATE candidate_experiences SET archived_at='2026-12-10'"), /CHECK/);
+    checkIntegrity(db);
+  } finally { db.close(); }
+});
+
 test('legacy failures keep their outcome and have no invented reason', () => {
   const db = database();
   try {

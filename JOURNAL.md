@@ -303,3 +303,9 @@ Temporary diagnostics paired whole-invocation CPU and wall time with an opaque m
 First use and key retrieval correlated strongly with higher CPU. These timings cannot separate cryptographic preparation, SDK initialization and runtime behavior, identify physical isolates or establish free-tier reliability. Production flamegraph capture failed despite concurrent traffic. Keep the diagnostics and defer further profiling until representative workloads justify it.
 
 **Direction.** The user added recent listings manually in D1 and has yet to see automated Queue intake. Prioritize closing that gap with JH-029. To reduce ongoing task maintenance, keep scheduling and recovery with the Worker and D1 and investigate replaceable, subscription-backed inference under JH-092. Scheduled ChatGPT with authenticated MCP remains a fallback. [JH-061.1](docs/mcp-poc.md) stays open. JH-061.2 is paused pending research. No unattended D1 mutation or independent read-back through MCP has been demonstrated.
+
+## 2026-12-17 - JH-093 Experience Library
+
+Keep historical roles independent of prospective employer decisions. Preserve partial ISO dates and supplied experience IDs so a future compendium migration can reconcile evidence without guessing dates or renumbering records.
+
+At roughly 45 expected notes, one private read on entry supports in-memory search across full narratives. This trades a larger initial response for keeping search text out of URLs and avoiding a second search index. The candidate’s evidence labels describe documentation quality. Caveats remain visible for both labels.

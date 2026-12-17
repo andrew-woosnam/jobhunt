@@ -74,6 +74,12 @@ All AI consumers require a verified, authorized inference mechanism appropriate 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-016 | Migrate 18 reusable answers to private candidate context | Select an appropriate private store (retain Drive where practical), preserve all 18 answers and provenance, verify content and retrieval by drafting, and remove the Sheets dependency only after verification. Keep candidate context distinct from listing-specific drafts and historical submissions. No private content in Git. |
+| JH-094 | Edit Experience Library entries | After JH-093, create and edit notes against existing roles. Verify stable IDs, stale edit rejection and read-back of incomplete records and caveats. |
+| JH-095 | Archive and restore experiences | Verify reversible removal from the directory and search with all evidence and IDs preserved. Depends on JH-093. |
+| JH-096 | Maintain employment history | Add and update shared roles without changing prospective companies. Verify date precision and context across linked notes. Depends on JH-093. |
+| JH-097 | Migrate the private experience compendium once | After JH-093 and separate authorization, reconcile source IDs, roles, dates, narratives, qualifications and provenance privately. Resolve conflicts before cutover and retain one authoritative copy. |
+| JH-098 | Review AI suggestions for missing experience detail | With authorized inference and synthetic examples, verify that proposed additions preserve uncertainties and require explicit acceptance. Depends on JH-094. |
+| JH-099 | Ground application drafts in selected experiences | After JH-066 and JH-097, verify relevant evidence selection, source traceability, archive exclusion and claim restrictions without overwriting reviewed answers. |
 
 ### 7. Email reconciliation
 
@@ -152,6 +158,10 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Defer additional ATS providers and configurable screening criteria until observed gaps justify them. Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-093 — Browse the private Experience Library (done in source)
+
+**Verified locally (2026-12-17).** Migration 0014, the isolated read API and the [Experience workspace](docs/ux/PLAN.md#experience-library) passed synthetic local D1 and Chromium checks. Verified both TypeScript projects, seven SQLite checks, 255 Worker tests, 118 browser checks and the Wrangler dry run. No remote migration, deployment, production Access verification or private import.
 
 ### JH-078 — Show employer monitoring in Companies (done in source)
 

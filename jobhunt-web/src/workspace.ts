@@ -48,8 +48,8 @@ export async function workspaceData(db: D1Database) {
 
 export function workspacePage() {
 	return new Response(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Hunt</title><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"><script src="/companies.js" defer></script><script src="/app.js" defer></script></head><body>
-    <div class="shell"><header class="top"><div class="brand" id="brand">Job Hunt</div><nav class="nav" aria-label="Main navigation"><button data-nav="queue" class="active">Queue</button><button data-nav="history">History</button><button data-nav="companies">Companies</button></nav><div class="top-end"><div class="dropdown"><button class="icon-button" id="preferences" title="Settings" aria-label="Settings" aria-expanded="false"></button><div id="settings-menu" class="menu" hidden>
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Hunt</title><script src="/theme.js"></script><link rel="stylesheet" href="/app.css"><script src="/companies.js" defer></script><script src="/experience.js" defer></script><script src="/app.js" defer></script></head><body>
+    <div class="shell"><header class="top"><div class="brand" id="brand">Job Hunt</div><nav class="nav" aria-label="Main navigation"><button data-nav="queue" class="active">Queue</button><button data-nav="history">History</button><button data-nav="companies">Companies</button><button data-nav="experience">Experience</button></nav><div class="top-end"><div class="dropdown"><button class="icon-button" id="preferences" title="Settings" aria-label="Settings" aria-expanded="false"></button><div id="settings-menu" class="menu" hidden>
       <fieldset id="appearance">
         <legend>Appearance</legend>
         <label><input type="radio" name="theme" value="system" checked>System</label>

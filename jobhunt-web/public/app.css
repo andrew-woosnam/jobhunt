@@ -2022,3 +2022,56 @@ svg {
 	.brand svg { display: none; }
 	.nav { gap: 4px; }
 }
+@media (max-width: 470px) {
+	.brand { display: none; }
+	.nav { flex: 1; justify-content: space-between; }
+}
+
+/* Experience directory and reading pane */
+.notebook {
+	grid-template-columns: clamp(290px, 31%, 410px) minmax(0, 1fr);
+	overflow-wrap: anywhere;
+}
+.notebook .queue { border-right: 1px solid var(--line); }
+.notebook .search { margin: 14px 15px 6px; flex: none; }
+.notebook .list { padding: 0 8px 18px; }
+.notebook .list h2 { font-size: 14px; margin: 17px 10px 6px; line-height: 1.4; }
+.notebook small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.notebook .list button {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	text-align: left;
+	gap: 10px;
+	font-size: 13px;
+	width: 100%;
+	padding: 9px 10px;
+	border-radius: var(--radius);
+}
+.notebook button small { flex: none; }
+.notebook .list button:hover { background: var(--hover); }
+.notebook .list button[aria-current] { background: var(--selected); color: var(--accent); font-weight: 600; }
+.note { overflow: auto; flex: 1; padding: clamp(22px, 3vw, 54px); font-size: 16px; line-height: 1.65; }
+.note:focus-visible { outline-offset: -3px; }
+.note article { max-width: 72ch; margin: auto; }
+.note-byline { font-size: 14px; color: var(--accent); font-weight: 550; }
+.note h1 { margin: 8px 0 12px; font-size: clamp(24px, 2.3vw, 34px); letter-spacing: -.025em; line-height: 1.2; }
+.note-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
+.note-meta span { background: var(--tint); padding: 1px 8px; border-radius: 5px; color: var(--secondary); }
+.note p { margin: .8em 0; white-space: pre-wrap; }
+.note .note-summary { font-size: 1.12em; line-height: 1.5; margin: 1.1em 0; }
+.note h2, .note h3 { line-height: 1.35; margin: 1.4em 0 .45em; font-size: 1.22em; }
+.note h3 { font-size: 1.05em; }
+.note ul, .note ol { padding-left: 1.5em; }
+.note li { margin-bottom: .35em; }
+.note-caveats { margin: 20px 0; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--tint); font-size: 15px; }
+.note-caveats p { margin: 3px 0 0; }
+.note details { border-top: 1px solid var(--line); color: var(--secondary); font-size: 14px; }
+.note summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+@media (max-width: 700px) {
+	.notebook .queue { border: 0; }
+	.notebook .list button { min-height: 44px; font-size: 14px; }
+	.notebook .search input { font-size: 16px; }
+	.notebook .mobile-back { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+	.note { padding: 16px; }
+}

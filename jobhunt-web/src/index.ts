@@ -104,8 +104,21 @@ export default {
 			return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
 		if (path === '/api/workspace') return Response.json(await workspaceData(env.DB), { headers: { 'Cache-Control': 'private, no-store' } });
 		if (path === '/api/companies') return Response.json(await companyDirectory(env.DB), { headers: { 'Cache-Control': 'private, no-store' } });
+		if (path === '/api/experience') {
+			const { results } = await env.DB.prepare(
+				`SELECT x.id, x.employment_id, x.title, x.summary, x.details, x.tags, x.caveats, x.status, x.sources,
+				        e.employer, e.role, e.start_date, e.end_date, e.context
+				 FROM candidate_experiences x JOIN candidate_employments e ON e.id = x.employment_id
+				 WHERE x.archived_at IS NULL
+				 ORDER BY e.employer COLLATE NOCASE, e.start_date DESC, e.id, x.title COLLATE NOCASE, x.id`,
+			).all<{ tags: string }>();
+			return Response.json(
+				results.map((row) => ({ ...row, tags: JSON.parse(row.tags) })),
+				{ headers: { 'Cache-Control': 'private, no-store' } },
+			);
+		}
 		if (path === '/applications') return Response.redirect(new URL('/history', request.url).href, 308);
-		if (path === '/' || path === '/history' || path === '/companies') return workspacePage();
+		if (path === '/' || path === '/history' || path === '/companies' || path === '/experience') return workspacePage();
 		if (path === '/api/listings') {
 			const { results } = await env.DB.prepare(
 				`SELECT l.id,c.name AS company,l.title,l.apply_url,

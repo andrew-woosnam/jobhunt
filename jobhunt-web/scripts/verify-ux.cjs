@@ -562,6 +562,8 @@ const check = (label, test) => {
 	check('Company listing opens the correct mobile Queue detail', await directory.locator('#detail h2').innerText() === 'Tailscale');
 	await directory.close();
 
+	await verifyExperience(browser, errors);
+
 	const prototype = path.resolve(__dirname, '../../docs/ux/prototype.html');
 	if (fs.existsSync(prototype)) {
 		const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -606,3 +608,103 @@ const check = (label, test) => {
 	console.error(e);
 	process.exit(1);
 });
+
+async function verifyExperience(browser, errors) {
+	const book = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+	book.on('pageerror', e => errors.push(e.message));
+	book.setDefaultTimeout(5000);
+	const api = [];
+	book.on('request', req => {
+		const path = new URL(req.url()).pathname;
+		if (path.startsWith('/api/')) api.push(path);
+	});
+	const entries = book.locator('#experience-list button');
+	const search = book.locator('#experience-search');
+	const note = book.locator('.note');
+	const capture = name => book.screenshot({ path: path.join(output, 'experience-' + name + '.png') });
+	await book.goto(base);
+	await book.locator('.job').first().waitFor();
+	check('Queue loads no experiences', !api.includes('/api/experience'));
+	await book.locator('[data-nav="experience"]').click();
+	await search.waitFor();
+	check('Experience navigation and role grouping', new URL(book.url()).pathname === '/experience' &&
+		await book.locator('#experience-list h2').count() === 3 && await entries.count() === 5 &&
+		await entries.filter({ hasText: 'Needs detail' }).count() === 2);
+	check('Long note has headings, lists, dates and visible caveats', await note.locator('h3').count() === 1 &&
+		await note.locator('ol li').count() === 3 && await note.locator('article > ul li').count() === 3 &&
+		(await note.innerText()).includes('2023-09 – Present') && (await note.locator('.note-caveats').innerText()).includes('bench tests'));
+	await capture('desktop');
+	await note.getByText('Sources', { exact: true }).click();
+	await note.getByText('Employment context', { exact: true }).click();
+	await note.locator('details').last().scrollIntoViewIfNeeded();
+	check('Sources and shared context expand', (await note.innerText()).includes('Lab notebook') && (await note.innerText()).includes('radio links'));
+	await capture('sources');
+	for (const [term, count] of [['dRoPoUtS', 1], ['DIAGNOSTIC VIEW', 1], ['boot COUNTER', 1], ['ALDER', 3], ['idempotency', 1], ['Retired notebook', 0]]) {
+		await search.fill(term);
+		check('Experience search for ' + term, await entries.count() === count);
+	}
+	check('No results clear detail and search needs no requests', await book.getByText('No matching experiences.').isVisible() &&
+		await note.innerText() === '' && api.filter(p => p === '/api/experience').length === 1);
+	await search.fill('');
+	await entries.filter({ hasText: 'Calibrating' }).click();
+	check('Previous role preserves precision', (await note.innerText()).includes('Systems engineer · 2021 – 2023-08'));
+	await entries.filter({ hasText: 'legacy labels' }).click();
+	await note.locator('summary').click();
+	check('Literal markup is inert throughout the note', !(await note.locator('img,script,b,a,em').count()) &&
+		(await note.innerText()).includes('<script>alert(2)</script>'));
+	await entries.filter({ hasText: 'Catalog handoff' }).click();
+	check('Minimal note excludes prior content', !(await note.locator('details,p,aside').count()) && (await note.innerText()).includes('Needs detail'));
+	api.length = 0;
+	await book.reload();
+	await search.waitFor();
+	assert.deepEqual(api, ['/api/experience']);
+	await book.locator('#preferences').click();
+	await book.locator('#screening').click();
+	await book.locator('#profile-company').waitFor();
+	await book.locator('#cancel-profile').click();
+	check('Screening profile works on direct Experience visits', await search.isVisible() && api.at(-1) === '/api/companies');
+	await book.locator('#preferences').click();
+	await book.locator('[value="dark"]').check();
+	await book.keyboard.press('Escape');
+	await capture('dark');
+	for (const width of [701, 471, 470, 390, 320]) {
+		await book.setViewportSize({ width, height: 844 });
+		check('Notebook fits at ' + width, await book.evaluate(() => ['.top', '.notebook', '.notebook .list'].every(selector => {
+			const element = document.querySelector(selector);
+			return element.scrollWidth <= element.clientWidth;
+		})));
+	}
+	await book.setViewportSize({ width: 390, height: 844 });
+	await capture('mobile');
+	await entries.first().click();
+	check('Mobile reader uses saved theme and fits', !await search.isVisible() &&
+		await note.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight && getComputedStyle(el).colorScheme === 'dark'));
+	await capture('mobile-detail');
+	await book.locator('#preferences').click();
+	await book.locator('[value="light"]').check();
+	await book.keyboard.press('Escape');
+	check('Light appearance updates the open mobile note', await note.evaluate(el => getComputedStyle(el).colorScheme === 'light'));
+	await capture('mobile-light');
+	await book.locator('#experience-back').click();
+	check('Back returns focus to selection', await entries.first().evaluate(el => el === document.activeElement));
+	await book.locator('[data-nav="history"]').click();
+	await book.locator('.history-layout').waitFor();
+	await book.route('**/api/experience', route => route.fulfill({ json: [] }));
+	await book.goto(base + '/experience');
+	await book.getByText('No experiences recorded.').waitFor();
+	await book.unroute('**/api/experience');
+	let release;
+	const pending = new Promise(resolve => { release = resolve; });
+	await book.route('**/api/experience', async route => {
+		await pending;
+		await route.fulfill({ status: 503 });
+	}, { times: 1 });
+	await book.reload();
+	await book.getByText('Loading experiences…').waitFor();
+	release();
+	await book.getByRole('alert').waitFor();
+	await book.getByText('Retry', { exact: true }).click();
+	await search.waitFor();
+	check('Empty, loading, error and retry recover to real rows', await entries.count() === 5);
+	await book.close();
+}

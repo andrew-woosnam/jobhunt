@@ -158,9 +158,10 @@ function setSelected(id) {
 	if (matchMedia('(max-width:700px)').matches) document.querySelector('.mobile-back')?.focus();
 	else document.querySelector(`[data-job="${id}"]`)?.focus({ preventScroll: true });
 }
+const isDirectory = (view) => view === 'companies' || view === 'experience';
 function syncHash() {
-	if (state.view === 'companies') {
-		history.replaceState(null, '', '/companies');
+	if (isDirectory(state.view)) {
+		history.replaceState(null, '', '/' + state.view);
 		return;
 	}
 	history.replaceState(
@@ -565,7 +566,7 @@ function updateNavigation() {
 }
 function navigate(v) {
 	if (busy || $('main').getAttribute('aria-busy') === 'true') return;
-	const reload = v === 'companies' || state.view === 'companies' || !$('list');
+	const reload = isDirectory(v) || isDirectory(state.view) || !$('list');
 	state.linkedListing = null;
 	persistView();
 	if (state.view === v && !reload) {
@@ -743,9 +744,9 @@ function screeningProfile(companyId) {
 			busy = true;
 			try {
 				await change('company', c.id, before, after);
-				await refresh();
+				if (state.view !== 'experience') await refresh();
 				close();
-				render();
+				if (state.view !== 'experience') render();
 				if (state.view === 'companies') ($('edit-company') || $('company-search')).focus();
 				notify('Company decision saved');
 			} catch (error) {
@@ -757,7 +758,18 @@ function screeningProfile(companyId) {
 	}
 	$('close-profile').focus();
 }
-$('screening').onclick = () => screeningProfile();
+$('screening').onclick = async () => {
+	// Direct Experience visits have no company data until Settings needs it.
+	if (state.view === 'experience') {
+		try {
+			await refresh('companies');
+		} catch {
+			return notify('Unable to load companies.');
+		}
+		if (state.view !== 'experience' || $('settings-menu').hidden) return;
+	}
+	screeningProfile();
+};
 const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
 function readSalary(min, max) {
 	if (min === null && max === null) return { salary: 'Salary not recorded', bounds: null };
@@ -865,6 +877,7 @@ async function load() {
 	try {
 		updateNavigation();
 		$('main').setAttribute('aria-busy', 'true');
+		if (state.view === 'experience') return await loadExperience();
 		$('main').innerHTML = '<div class="empty" role="status">Loading workspace…</div>';
 		await refresh();
 		if (state.view === 'companies') return render();
@@ -895,7 +908,8 @@ try {
 	state.filters = new Set((saved.filters || []).filter((x) => [...readinessFilters, ...opportunityFilters].includes(x)));
 	if (saved.historyStatuses) state.historyStatuses = new Set(saved.historyStatuses);
 } catch {}
-state.view = location.pathname === '/companies' ? 'companies' : location.pathname === '/history' ? 'history' : 'queue';
+const initialView = location.pathname.slice(1);
+state.view = isDirectory(initialView) || initialView === 'history' ? initialView : 'queue';
 let hash = location.hash.slice(1).split('/');
 if (['queue', 'history'].includes(hash[0])) state.view = hash[0];
 state.selected = Number(hash[1]) || viewMemory[state.view]?.selected || null;
@@ -932,7 +946,7 @@ function fitRank(j) {
 window.addEventListener('hashchange', () => {
 	let parts = location.hash.slice(1).split('/');
 	if (['queue', 'history'].includes(parts[0])) {
-		if (state.view === 'companies') {
+		if (isDirectory(state.view)) {
 			location.replace('/' + (parts[0] === 'history' ? 'history' : '') + location.hash);
 			return;
 		}
