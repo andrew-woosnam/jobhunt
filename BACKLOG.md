@@ -74,10 +74,8 @@ All AI consumers require a verified, authorized inference mechanism appropriate 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
 | JH-016 | Migrate 18 reusable answers to private candidate context | Select an appropriate private store (retain Drive where practical), preserve all 18 answers and provenance, verify content and retrieval by drafting, and remove the Sheets dependency only after verification. Keep candidate context distinct from listing-specific drafts and historical submissions. No private content in Git. |
-| JH-094 | Edit Experience Library entries | After JH-093, create and edit notes against existing roles. Verify stable IDs, stale edit rejection and read-back of incomplete records and caveats. |
-| JH-095 | Archive and restore experiences | Verify reversible removal from the directory and search with all evidence and IDs preserved. Depends on JH-093. |
 | JH-096 | Maintain employment history | Add and update shared roles without changing prospective companies. Verify date precision and context across linked notes. Depends on JH-093. |
-| JH-097 | Migrate the private experience compendium once | After JH-093 and separate authorization, reconcile source IDs, roles, dates, narratives, qualifications and provenance privately. Resolve conflicts before cutover and retain one authoritative copy. |
+| JH-097 | Migrate the private experience compendium once | Next Experience task after JH-094/JH-095. Requires separate authorization. Reconcile source IDs, roles, dates, narratives, qualifications and provenance privately. Resolve conflicts before cutover and retain one authoritative copy. Employment management UI is not a prerequisite. |
 | JH-098 | Review AI suggestions for missing experience detail | With authorized inference and synthetic examples, verify that proposed additions preserve uncertainties and require explicit acceptance. Depends on JH-094. |
 | JH-099 | Ground application drafts in selected experiences | After JH-066 and JH-097, verify relevant evidence selection, source traceability, archive exclusion and claim restrictions without overwriting reviewed answers. |
 
@@ -158,6 +156,14 @@ JH-001/JH-044 remain completed legacy source milestones; Worker replacements are
 Defer additional ATS providers and configurable screening criteria until observed gaps justify them. Automated submissions and general-purpose agent frameworks remain out of scope.
 
 ## Done
+
+### JH-094 — Create and edit Experience Library entries (done in source)
+
+**Verified locally (2026-12-17).** Created the first note against an existing role in an empty library. Verified all editable fields, stable IDs, timestamps, search, grouping, validation, draft protection, failure recovery and conflict comparison in local D1 and Chromium. The [editor](docs/ux/PLAN.md#experience-library) reuses migration 0014. No private import or deployment.
+
+### JH-095 — Archive and restore experiences (done in source)
+
+**Verified locally (2026-12-17).** Archived notes leave the default directory and search, remain readable under **Include archived** and require restoration before editing. Synthetic tests verified stale archive and restore rejection and preserved IDs, creation timestamps and evidence. Combined JH-094/JH-095 checks passed both TypeScript projects, seven SQLite checks, 257 Worker tests, 135 Chromium checks and a Wrangler dry run. Production Access and operation remain unverified.
 
 ### JH-093 — Browse the private Experience Library (done in source)
 

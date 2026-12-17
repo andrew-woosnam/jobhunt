@@ -391,7 +391,7 @@ async function lifecycle(kind, j, before, after, label) {
 		render();
 		syncHash();
 		notify(`${j.co}: ${label}`, async () => {
-			if (busy) return;
+			if (busy || !allowExperienceExit()) return;
 			busy = true;
 			try {
 				await change(kind, j.id, after, before, result.record.id);
@@ -565,7 +565,7 @@ function updateNavigation() {
 	});
 }
 function navigate(v) {
-	if (busy || $('main').getAttribute('aria-busy') === 'true') return;
+	if (busy || $('main').getAttribute('aria-busy') === 'true' || !allowExperienceExit()) return;
 	const reload = isDirectory(v) || isDirectory(state.view) || !$('list');
 	state.linkedListing = null;
 	persistView();
@@ -917,7 +917,7 @@ state.search = viewMemory[state.view]?.search || '';
 state.mobileDetail = !!hash[1];
 state.linkedListing = Number(hash[1]) || null;
 window.addEventListener('beforeunload', (e) => {
-	if (edits.size) {
+	if (edits.size || experienceDirty() || (state.view === 'experience' && busy)) {
 		e.preventDefault();
 		e.returnValue = '';
 	}

@@ -2053,7 +2053,44 @@ svg {
 .notebook .list button[aria-current] { background: var(--selected); color: var(--accent); font-weight: 600; }
 .note { overflow: auto; flex: 1; padding: clamp(22px, 3vw, 54px); font-size: 16px; line-height: 1.65; }
 .note:focus-visible { outline-offset: -3px; }
-.note article { max-width: 72ch; margin: auto; }
+.note article, .note-actions, #experience-form, .note-error, .note-conflict { max-width: 72ch; margin-inline: auto; }
+.notebook-tools, .note-actions { display: flex; align-items: center; gap: 10px; }
+.notebook-tools { margin: 5px 15px 0; justify-content: space-between; }
+.notebook-tools label, .note-actions button, .note-actions [role=status] { color: var(--muted); font-size: 13px; }
+.note-actions button.primary { color: var(--on-primary); }
+.notebook-tools input { accent-color: var(--accent); vertical-align: middle; margin: 0 3px 0 0; }
+.note-actions { justify-content: end; margin-bottom: 12px; background: var(--paper); }
+.note-actions strong { margin-right: auto; font-size: 16px; color: var(--ink); }
+.note-actions button:hover { color: var(--accent); }
+.note-actions .primary:hover { color: var(--on-primary); }
+.note:has(#experience-form) { padding-top: 0; }
+#experience-form .note-actions {
+	position: sticky;
+	top: 0;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+	max-width: none;
+}
+#experience-form label { display: block; margin: 14px 0; font-size: 14px; font-weight: 600; }
+#experience-form small { display: inline; margin-left: 5px; }
+#experience-form :is(input, textarea, select) {
+	display: block;
+	width: 100%;
+	margin-top: 4px;
+	padding: 8px 10px;
+	background: var(--input);
+	border: 1px solid var(--field-border);
+	border-radius: 5px;
+	font-size: 16px;
+	line-height: 1.5;
+	font-weight: 400;
+	scroll-margin-top: 65px;
+}
+#experience-form textarea { resize: vertical; }
+#experience-form input { font-size: 20px; font-weight: 600; }
+.note-error, .note-conflict { padding: 12px; margin-bottom: 12px; background: var(--tint); border-left: 3px solid var(--accent); }
+.note-error { color: var(--danger); border-color: currentColor; }
+.note-conflict details { margin: 8px 0; }
 .note-byline { font-size: 14px; color: var(--accent); font-weight: 550; }
 .note h1 { margin: 8px 0 12px; font-size: clamp(24px, 2.3vw, 34px); letter-spacing: -.025em; line-height: 1.2; }
 .note-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -2074,4 +2111,7 @@ svg {
 	.notebook .search input { font-size: 16px; }
 	.notebook .mobile-back { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
 	.note { padding: 16px; }
+	#experience-form [name=summary] { min-height: 7.5em; }
+	.notebook-tools .btn, .note-actions button { min-height: 40px; }
+	.note-actions strong { font-size: 14px; }
 }

@@ -309,3 +309,7 @@ First use and key retrieval correlated strongly with higher CPU. These timings c
 Keep historical roles independent of prospective employer decisions. Preserve partial ISO dates and supplied experience IDs so a future compendium migration can reconcile evidence without guessing dates or renumbering records.
 
 At roughly 45 expected notes, one private read on entry supports in-memory search across full narratives. This trades a larger initial response for keeping search text out of URLs and avoiding a second search index. The candidate’s evidence labels describe documentation quality. Caveats remain visible for both labels.
+
+## 2026-12-17 - JH-094/JH-095 Experience changes
+
+Use the existing UTC `updated_at` as the write guard. Edits, archives and restores compare the saved timestamp and archive state in SQL and advance the timestamp by at least one millisecond. Future writers must preserve this invariant. A single D1 batch returns the resulting notebook or the conflicting version for comparison. For this small library, returning the snapshot avoids a separate reload that could fail after a successful save.

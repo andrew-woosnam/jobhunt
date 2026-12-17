@@ -28,10 +28,16 @@ The supplied Companies prototype sets the three-column layout, summary filters a
 
 The directory groups notes by employment, with the most recent role first within each employer. Select a title to read it. On narrow screens, **Experiences** returns to the filtered directory. The candidate’s labels use equal visual weight because a **Needs detail** entry can contain well-supported claims. Caveats stay above the narrative. Expand **Sources** or **Employment context** for supporting information.
 
-The reader escapes notebook text and recognizes hash headings, paragraphs and flat bulleted or numbered lists. Other markup, including links and HTML, stays literal. The synthetic [fixture](../../jobhunt-web/test/fixtures/experience.sql) includes markup samples, a long technical narrative, a title-only entry and an archived record. The browser checks use local D1 for browsing and controlled responses for empty, loading and error states.
+The reader escapes notebook text and recognizes hash headings, paragraphs and flat bulleted or numbered lists. Other markup, including links and HTML, stays literal. The synthetic [fixture](../../jobhunt-web/test/fixtures/experience.sql) includes markup samples, a long technical narrative, a title-only entry and an archived record.
+
+- Choose **Add experience** or **Edit** in the reader. A title and an existing employment are required. Enter one tag per line. Employment management stays outside this workspace.
+- **Save** selects the saved note. A search stays in place unless it would hide that note. Editing a search never replaces an open form. **Cancel** and navigation ask before discarding changes. Drafts stay in the open tab and have no autosave.
+- **Archive** asks for confirmation. Check **Include archived** to find and read archived notes. **Restore** makes them editable again.
+- If another save wins, **View saved version** shows that version above the draft. Copy any text you want to keep before choosing **Load saved version**. Confirming replaces the draft. When a network failure leaves the save unconfirmed, check Experience in another tab before retrying, especially for a new note.
 
 ## Evidence and reproduction
 
+- On 2026-12-17, 135 Chromium checks passed with the editor. Reviewed desktop and mobile forms in both themes and the saved-version comparison. Verified the full create, edit, reload, search, archive and restore cycle against local D1. A separate mobile Chromium run created the first note in a second local database with one synthetic employment and verified persistence after reload.
 - On 2026-12-17, 118 Chromium checks passed against the local workspace. Reviewed the Experience directory and reader at 1280×800 and 390×844 in light and dark modes, including expanded sources on desktop. Checked horizontal fit down to 320 pixels.
 - Companies passed 94 workspace checks in Chromium on 2026-12-16. Compared the collapsed directory with the prototype at 1280×800 and 390×844, checked widths from 320 to 1440, and reviewed mobile technical details in dark mode. The first refresh sort now shows newest successes first. Search, summary filters, keyboard expansion, approval changes, unsaved draft preservation and listing navigation passed on synthetic data.
 
@@ -49,7 +55,7 @@ npx.cmd wrangler dev --config wrangler.local.jsonc --persist-to ../.tmp/ux-previ
 
 Open `http://127.0.0.1:8787/experience` for the notebook or `http://127.0.0.1:8787` for Queue. To regenerate the captures and browser checks, install Playwright and Chromium separately from the app, set `PLAYWRIGHT_MODULE` to the installed Playwright module path if Node cannot resolve it, and run `node jobhunt-web/scripts/verify-ux.cjs` from the repository root while the preview is running.
 
-The Companies fixture uses times relative to seeding. Use a fresh local database for visual comparisons. The checked-in SQL fixture runs independently of the original design files. Chromium checks use real local D1 rows for editing, sorting and filtering, then controlled responses for clock-sensitive states and errors.
+The Companies fixture uses times relative to seeding. Use a fresh disposable database for visual comparisons. The checked-in SQL fixtures run independently of the original design files. Chromium checks use real local D1 rows for editing, sorting and filtering, then controlled responses for clock-sensitive states and errors. Each complete run creates one synthetic experience and leaves it archived. Set `UX_PREVIEW_URL` if using another local port.
 
 Prototypes, design references, screenshots and generated results stay local. The browser script writes to `docs/ux/verification/` by default. Set `UX_OUTPUT` to change that directory. Reference captures run only when `docs/ux/prototype.html` exists locally. The original fixture generator also needs that prototype and predates the current SQL fixture.
 

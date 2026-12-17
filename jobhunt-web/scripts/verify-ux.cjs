@@ -689,13 +689,21 @@ async function verifyExperience(browser, errors) {
 	check('Back returns focus to selection', await entries.first().evaluate(el => el === document.activeElement));
 	await book.locator('[data-nav="history"]').click();
 	await book.locator('.history-layout').waitFor();
-	await book.route('**/api/experience', route => route.fulfill({ json: [] }));
+	const libraryUrl = '**/api/experience?library=1';
+	await book.route(libraryUrl, route => route.fulfill({ json: { records: [], employments: [] } }));
+	await book.goto(base + '/experience');
+	await book.getByText(/An existing employment record is required/).waitFor();
+	check('Missing employment explains why Add is disabled', await book.locator('#add-experience').isDisabled());
+	await book.unroute(libraryUrl);
+	await book.route(libraryUrl, route => route.fulfill({ json: { records: [], employments: [{ id: 1, employer: 'Example', role: 'Developer' }] } }));
 	await book.goto(base + '/experience');
 	await book.getByText('No experiences recorded.').waitFor();
-	await book.unroute('**/api/experience');
+	await book.locator('#add-experience').click();
+	check('Empty notebook offers roles for its first note', await book.locator('[name=employment_id] option').count() === 2);
+	await book.unroute(libraryUrl);
 	let release;
 	const pending = new Promise(resolve => { release = resolve; });
-	await book.route('**/api/experience', async route => {
+	await book.route(libraryUrl, async route => {
 		await pending;
 		await route.fulfill({ status: 503 });
 	}, { times: 1 });
@@ -706,5 +714,148 @@ async function verifyExperience(browser, errors) {
 	await book.getByText('Retry', { exact: true }).click();
 	await search.waitFor();
 	check('Empty, loading, error and retry recover to real rows', await entries.count() === 5);
+	await verifyExperienceChanges(book, capture);
 	await book.close();
+}
+
+async function verifyExperienceChanges(book, capture) {
+	const snapshot = async () => (await book.request.get(base + '/api/experience?library=1')).json();
+	const initial = await snapshot();
+	assert.deepEqual(initial.records.filter(r => !r.archived_at).map(r => r.id).sort(), ['AS-002','AS-007','AS-012','MW-01','MW-03']);
+	const change = '**/api/experience/change';
+	const title = 'Synthetic trial ' + Date.now();
+	const search = book.locator('#experience-search');
+	const note = book.locator('.note');
+	const form = book.locator('#experience-form');
+	const input = key => form.locator(`[name="${key}"]`);
+	const save = form.locator('[type=submit]');
+	const cancel = book.locator('#cancel-experience');
+	const desktop = { width: 1280, height: 800 };
+	await book.setViewportSize(desktop);
+	await book.locator('#add-experience').click();
+	await input('employment_id').selectOption('1');
+	await input('title').fill('   ');
+	await save.click();
+	check('Blank title blocks save', await input('title').evaluate(el => !el.validity.valid));
+	await input('title').fill(title);
+	let release, requests = 0;
+	const pending = new Promise(resolve => { release = resolve; });
+	await book.route(change, async route => { requests++; await pending; await route.continue(); });
+	await save.click();
+	await book.getByText('Saving…').waitFor();
+	check('Save disabled while waiting for D1', await save.isDisabled());
+	await form.evaluate(f => f.requestSubmit());
+	release();
+	await book.locator('#edit-experience').waitFor();
+	await book.unroute(change);
+	const fresh = (await snapshot()).records.find(r => r.title === title);
+	check('One pending create selects its new minimal note', requests === 1 && fresh.status === 'needs-detail' &&
+		await note.locator('h1').innerText() === title);
+	const read = async () => (await snapshot()).records.find(r => r.id === fresh.id);
+	await search.fill(title);
+	await book.locator('#edit-experience').click();
+	const fields = { title: 'Field tests ' + fresh.id.slice(0, 8), summary: 'Sample collected after two runs',
+		details: '## Bench trial\n- Disconnect power\n- Verify <img src=x onerror=alert(1)>',
+		caveats: 'Not tested in production', tags: 'Lab test\n' + fresh.id, sources: 'Synthetic log' };
+	for (const [key, value] of Object.entries(fields)) await input(key).fill(value);
+	await input('employment_id').selectOption('3');
+	await input('status').selectOption('verified');
+	await input('title').focus();
+	await capture('edit-light');
+	await book.locator('#preferences').click();
+	await book.locator('[value="dark"]').check();
+	await book.keyboard.press('Escape');
+	await capture('edit-dark');
+	await search.fill('');
+	for (const target of [cancel, book.locator('[data-nav=companies]'), book.locator('#experience-list button').first()]) {
+		book.once('dialog', d => d.dismiss());
+		await target.click();
+		assert.equal(await input('title').inputValue(), fields.title);
+	}
+	check('Cancel, navigation and switching protect drafts', await form.isVisible());
+	await search.fill(title);
+	await book.route(change, r => r.abort(), { times: 1 });
+	await save.click();
+	await book.getByText(/Save unconfirmed/).waitFor();
+	await book.route(change, r => r.fulfill({ status: 400, json: { error: 'Check this input.' } }), { times: 1 });
+	await save.click();
+	await book.getByText('Check this input.').waitFor();
+	check('Transport and validation failures preserve edits', await input('details').inputValue() === fields.details);
+	await save.click();
+	await note.locator('h1').waitFor();
+	check('Updated note stays selected when it leaves search', await search.inputValue() === '' &&
+		await note.locator('h1').innerText() === fields.title && (await note.innerText()).includes('Mallow Works') &&
+		!(await note.locator('img').count()) && await note.locator('li').count() === 2);
+	await book.reload();
+	await search.fill(fresh.id);
+	const saved = await read();
+	assert.deepEqual(saved, { ...saved, ...fields, tags: fields.tags.split('\n'), employment_id: 3, status: 'verified' });
+	check('All fields persist and new tag finds the note under its new role', await book.locator('#experience-list h2').count() === 1 &&
+		(await book.locator('#experience-list h2').innerText()).includes('Mallow Works') && await note.locator('h1').innerText() === fields.title);
+
+	// Another client commits against the same local D1 row while this page holds an older version.
+	const other = async (record, action, values) => {
+		const response = await book.request.post(base + '/api/experience/change', {
+			headers: { Origin: base }, data: { id: record.id, updated_at: record.updated_at, action, fields: values },
+		});
+		assert.equal(response.status(), 200);
+	};
+	await book.locator('#edit-experience').click();
+	await input('details').fill('Unsaved draft');
+	await other(saved, 'edit', { ...fields, tags: saved.tags, employment_id: 3, status: 'verified', details: 'Concurrent note' });
+	await save.click();
+	await book.getByText('View saved version').click();
+	check('Conflict comparison keeps both narratives', await input('details').inputValue() === 'Unsaved draft' &&
+		await book.getByText('Concurrent note').isVisible());
+	await capture('conflict');
+	book.once('dialog', d => d.accept());
+	const loadSaved = book.getByText('Load saved version');
+	await loadSaved.click();
+	const archive = async () => {
+		await book.locator('#archive-experience').click();
+		await book.locator('#confirm-modal').click();
+	};
+	const current = await read();
+	await other(current, 'archive');
+	await archive();
+	await loadSaved.click();
+	const restore = book.locator('#restore-experience');
+	check('Stale archive retrieves a read-only archived note', await restore.isVisible() && !await book.locator('#edit-experience').count());
+	await other(await read(), 'restore');
+	await restore.click();
+	await loadSaved.click();
+	check('Stale restore recovers the active note', await book.locator('#edit-experience').isVisible());
+	await book.locator('#show-archived').uncheck();
+	await archive();
+	await book.getByText('No matching experiences.').waitFor();
+	await book.locator('#show-archived').check();
+	check('Archive hides the note until explicitly included', await restore.isVisible() && (await note.innerText()).includes('Archived'));
+	await restore.click();
+	await book.locator('#edit-experience').waitFor();
+	const restored = await read();
+	assert.deepEqual(restored, { ...current, updated_at: restored.updated_at });
+	check('Restored record preserves all evidence', restored.updated_at !== current.updated_at);
+	await book.setViewportSize({ width: 390, height: 844 });
+	await book.locator('#experience-list button').click();
+	await book.locator('#edit-experience').click();
+	await capture('edit-mobile-dark');
+	await book.locator('#preferences').click();
+	await book.locator('[value="light"]').check();
+	await book.keyboard.press('Escape');
+	await input('sources').fill('Changed on mobile');
+	await input('sources').scrollIntoViewIfNeeded();
+	await capture('edit-mobile-light');
+	check('Mobile form fits and Save remains visible', await note.evaluate(el => el.scrollWidth <= el.clientWidth) &&
+		await save.evaluate(el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight));
+	book.once('dialog', d => d.dismiss());
+	await book.locator('#experience-back').click();
+	await save.click();
+	await book.locator('#edit-experience').click();
+	check('Mobile save persists and Back protects unsaved changes', await input('sources').inputValue() === 'Changed on mobile');
+	await input('sources').fill('Discard this');
+	book.once('dialog', d => d.accept());
+	await cancel.click();
+	await archive();
+	await restore.waitFor();
+	check('Cancel leaves saved sources intact and test note is archived', (await read()).sources === 'Changed on mobile' && !!(await read()).archived_at);
 }
