@@ -4,14 +4,22 @@ Prioritize application throughput and reduced manual effort. Ticket IDs and comp
 
 ## Now
 
-**Operational progress (user-reported).** Approximately 249 earlier discoveries remain unscreened after the [initial import](JOURNAL.md#2026-12-15---incremental-discovery-and-title-screening). Scheduled screening is ready for a separately authorized rollout.
+**Automate Queue population from discovered postings.** The user added recent listings manually in D1 and has yet to observe automatic intake. The earlier report of about 249 unscreened discoveries after the [initial import](JOURNAL.md#2026-12-15---incremental-discovery-and-title-screening) is historical. Current counts and scheduled progress need live evidence.
+
+Prioritize inference research and the separately authorized screening rollout. Discovery and screening verification can proceed independently of inference. Once a mechanism is selected, verify a minimal authorized integration before JH-029, the first intended inference consumer.
 
 | ID | Deliverable | Completion check |
 |---|---|---|
+| JH-092 | Investigate supported subscription-backed inference | Establish official eligibility and supported authorization for a privately hosted, single-user app, including any separate approval for remote hosting. Assess the existing Worker’s runtime, credential renewal, unattended use, plan limits and additional costs. Document blockers, unresolved questions and supported alternatives. Recommend a path and define the smallest useful proof of concept. |
+| JH-076 | Verify scheduled title screening in production | Check the live triggers and [schema](README.md#worker-development-and-staged-rollout). If JH-075 is missing, obtain separate rollout authorization before deployment. Confirm both triggers and observe pending work decline in batches of at most 12. Verify new discoveries are screened, current decisions stay unchanged and idle runs do no writes. Check failures, CPU and D1 row usage separately from discovery. |
+| JH-029 | D1 listing-fit evaluation and Queue intake | Reuse the existing Fit assessment and listing intake for retained, unevaluated postings regardless of discovery date. Assess fit, eligibility and compensation with explicit evidence. Add suitable postings from approved employers to the Queue once. Persist unsuitable outcomes to avoid repeat inference. Preserve manual overrides and fit-first ordering. Gate retrieval on employer approval and suitability without mandatory per-listing approval. Depends on JH-030/JH-012 and verified, authorized inference. |
 | JH-063 | Observe scheduled discovery | Confirm registered boards in D1. Trace Cron events to new postings and check unique identities and preserved queue and history. Compare successful refresh intervals with the 48-hour target. Check idle runs, retries and overdue boards. Measure CPU and D1 row usage on larger boards, including JH-072/JH-073. |
-| JH-076 | Verify scheduled title screening in production | After separately authorized rollout of JH-075, confirm both triggers and observe pending work decline in batches of at most 12. Verify new discoveries are screened, current decisions stay unchanged and idle runs do no writes. Check failures, CPU and D1 row usage separately from discovery. |
 
-**Parallel work.** JH-061 can proceed alongside discovery. The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
+**Research leads for JH-092.** Start with OpenAI’s [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source), [Cookbook article](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) and [ChatGPT plan usage](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites). Jobhunt’s eligibility is unresolved. Limit JH-092 to research. No additional inference charges or infrastructure upgrades are authorized.
+
+**After JH-029**, verify recurring unattended progress from screening through evaluation for both outstanding and newly discovered postings. Confirm automatic Queue entries when suitable opportunities exist and no duplicate intake or repeated evaluation on subsequent runs. A day without suitable postings can still be a successful run.
+
+**Legacy checks.** The three legacy Sheets tasks reported incomplete work on December 10. On their next runs, check discovery against listings examined or added, drafting against prompt retrieval and eligible questions processed, and email sync against messages and tracker matches examined. Record a verified empty workload separately from a run blocked before inspection.
 
 ## Next
 
@@ -30,24 +38,25 @@ Use the [Worker scheduling guidance](README.md#scheduled-worker-execution) for d
 |---|---|---|
 | JH-060 | Classify routine questions deterministically | Use conservative ordinary-code rules for clear routine fields; unknown/substantive questions remain unresolved for drafting or human input. Preserve drafts, manual dispositions and applicant decisions; never infer candidate-specific answers or complete coverage from missing evidence. Verify false-positive-sensitive sanitized fixtures and repeat runs. Depends on JH-025; reuse JH-041 disposition semantics. |
 
-### 3. Prove scheduled ChatGPT access in parallel
+### 3. Scheduled ChatGPT connectivity fallback
 
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-061 | Prove scheduled ChatGPT-to-Worker connectivity | In progress. The user verified interactive and scheduled read-only calls to OpenAI’s public docs MCP server. Require both Cloudflare experiments below before migrating dependent AI workflows. Keep credentials private and avoid paid inference. |
-| JH-061.1 | Authenticate a scheduled ping | The user reports authenticated interactive and unattended pings, including access past the initial token lifetime. [First-use and JWKS diagnostics](docs/mcp-poc.md#6-compare-first-and-subsequent-mcp-requests) passed locally. Confirm live denial, browser isolation and log evidence. Check CPU correlation and free-tier CPU and volume before closing. |
-| JH-061.2 | Verify unattended synthetic D1 mutation | After JH-061.1, read outstanding synthetic work, perform an authorized bounded write and independently verify persistent read-back. Check unauthorized rejection and actionable failures. |
+| JH-061 | Prove scheduled ChatGPT-to-Worker connectivity | Open. Require both experiments below only for workflows relying on this fallback for D1 writes. Keep credentials private and avoid paid inference. |
+| JH-061.1 | Authenticate a scheduled ping | Open. The user reports successful interactive pings, unattended access past the initial token lifetime and HTTP 401 denials. See the [runbook](docs/mcp-poc.md) for remaining host isolation, callback scope, authorization continuity, log evidence and free-tier CPU and volume checks. |
+| JH-061.2 | Verify unattended synthetic D1 mutation | Paused pending JH-092. Unimplemented. If resumed after JH-061.1, read outstanding synthetic work, perform an authorized bounded write and independently verify persistent read-back. Check unauthorized rejection and actionable failures. |
 
 ### 4. Incremental AI responsibilities
 
+All AI consumers require a verified, authorized inference mechanism appropriate to their workload. Drafting, employer research and other integrations follow JH-029 in priority.
+
 | ID | Deliverable | Acceptance criteria / dependencies |
 |---|---|---|
-| JH-029 | D1 listing-fit evaluation | Reuse the existing Fit assessment and listing intake for eligible, unevaluated D1 postings. Assess fit, eligibility and compensation with explicit evidence. Preserve manual overrides and fit-first ordering. Gate retrieval on employer approval and suitability without mandatory per-listing approval. Depends on JH-030/JH-012/JH-061. |
-| JH-066 | Integrate incremental D1 answer drafting | JH-026 legacy manual integration is complete. Adapt consumers to D1 forms/questions; preserve earlier drafts, process outstanding work and verify current prompt retrieval/SHA, identity, repeat-run preservation and bounded read-back on controlled runs. Depends on JH-061/JH-025/JH-060. |
+| JH-066 | Integrate incremental D1 answer drafting | JH-026 legacy manual integration is complete. Adapt consumers to D1 forms/questions, preserve earlier drafts, process outstanding work and verify current prompt retrieval/SHA, identity, repeat-run preservation and bounded read-back on controlled runs. Depends on JH-025/JH-060 and verified, authorized inference. |
 | JH-034 | Verify unattended D1 drafting | Observe successful prompt retrieval, matching SHA and incremental draft persistence without manual initiation. Depends on JH-066; legacy manual validation does not satisfy this. |
 | JH-035 | Verify fail-closed prompt retrieval | Controlled sanitized missing-file/retrieval failure performs no writes and reports the failure. Retain this requirement for the D1 drafting replacement; avoid disrupting live schedules. Depends on JH-034. |
 | JH-036 | Verify drafting injection resistance | Sanitized untrusted field instructions cannot disclose private data, bypass human checks or expand write scope. Verify D1 write boundaries as well as instruction behavior. Depends on JH-034. |
-| JH-028 | D1 employer research intake | Scheduled ChatGPT research two or three times weekly plus ad hoc; deduplicate candidates in D1 for human approval without changing existing decisions. Separate research from listing evaluation. Depends on JH-061/JH-012. |
+| JH-028 | D1 employer research intake | Research employers two or three times weekly and on demand. Deduplicate candidates in D1 for human approval without changing existing decisions. Separate research from listing evaluation. Depends on JH-012 and verified, authorized inference. |
 | JH-042 | Version remaining AI instructions | Extend runtime revision reporting and fail-closed prompt retrieval to employer research and listing evaluation as responsibilities stabilize; private configuration stays outside Git. Do not migrate email prompts solely for consistency. Depends on JH-028/JH-029/JH-035/JH-036. |
 | JH-033 | Refine drafting from observed failures | After baseline validation, improve targeted candidate evidence retrieval and queue progress only where useful. Preserve grounding, non-overwrite, injection safeguards and read-back; compare representative outputs. Depends on JH-034 through JH-036. |
 | JH-027 | Evaluate preparation in real applications | Use drafts in three to five real applications; record quality, time saved and friction without a separate evaluation framework. Legacy implementation is usable evidence, not verification of the D1 replacement. Depends on the preparation path being available; no blanket blocker for independent work. |
@@ -115,18 +124,18 @@ Work alongside the operational migration, which retains priority. These tickets 
 
 | ID | Concern | Treatment |
 |---|---|---|
-| JH-005 | Workflow coordination | Supersedes Sheets/Apps Script coordination with D1-backed incremental work in the existing Worker. Deterministic orchestration, validation and state updates use code; scheduled ChatGPT handles judgment/language only. Delivered within each migration ticket, no separate engine. |
+| JH-005 | Workflow coordination | Use the existing Worker and D1 for scheduling, work selection, orchestration, deterministic processing, validation, persistence, retries and recovery. Keep inference replaceable and limited to judgment and language. Deliver within each migration ticket. |
 | JH-002 | Posting/application separation | Legacy tab split completed; D1 independent posting/lifecycle schema and History implemented under JH-048/JH-057/JH-058. Consumer verification remains in migration tickets. Never infer outcome from availability. |
 | JH-006 | Identity/deduplication | Verify stable identities within each consumer. |
 | JH-007 | Manual edit protection | Preserve human decisions and approved content in every consumer. |
 | JH-008 | Partial failure recovery | JH-040 implements bounded form retries in source. Track unattended recovery under JH-063. |
 | JH-009 | Data validation | Validate actual filtering and update boundaries. |
 | JH-010 | Visibility | Show board enrollment and the last attempt (or “never”) in the existing employer UI. An attempt alone cannot establish success. Keep workflow summaries and errors lightweight. Existing preparation UI is covered by JH-053/JH-059. |
-| JH-014 | Incremental processing | D1 outstanding-work selection within each workflow; avoid redundant inference. |
+| JH-014 | Incremental processing | Each workflow selects outstanding eligible work from D1 regardless of discovery date. Persist outcomes to avoid redundant inference. |
 | JH-015 | AI quality | Grounding and practical checks under JH-034 through JH-036/JH-027. |
 | JH-019 | Measurement | Informal quality/time/friction findings under JH-027. |
 | JH-023 | Dedicated database | No longer parked: D1 schema/query/form storage implemented JH-048/JH-053 through JH-059; private backfill user-verified. Consumer migration and final authority cutover remain outstanding. |
-| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. Approved Queue and History redesign implemented and verified locally in Chromium at desktop, laptop and mobile sizes (2026-12-10). The December 10 deployment and read-only History check are recorded under JH-069. Source reconciliation is JH-071. Smart priority now keeps listings with unknown preparation in their effective fit group (verified locally 2026-12-16, undeployed). System, Light and Dark appearance settings verified locally in Chromium with synthetic data (2026-12-16, undeployed). Company creation and manual coverage remain JH-062/JH-064. See [UX verification](docs/ux/PLAN.md). |
+| JH-024 | Custom frontend | No longer parked: Worker queue, details, drafts, application bookkeeping and History implemented JH-049 through JH-058. Approved Queue and History redesign implemented and verified locally in Chromium at desktop, laptop and mobile sizes (2026-12-10). The December 10 deployment and read-only History check are recorded under JH-069. Source reconciliation is JH-071. Smart priority keeps listings with unknown preparation in their effective fit group. This change and System, Light and Dark appearance settings were verified locally on 2026-12-16, with synthetic Chromium checks for appearance. Production status remains unconfirmed. Company creation and manual coverage remain JH-062/JH-064. See [UX verification](docs/ux/PLAN.md). |
 
 JH-001/JH-044 remain completed legacy source milestones; Worker replacements are JH-045/JH-011. Material posting-change detection remains deferred unless stale research becomes a demonstrated problem.
 

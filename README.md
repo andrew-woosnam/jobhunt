@@ -35,20 +35,24 @@ This is first and foremost a tool to support my own job search. Its effectivenes
 
 Cloudflare Workers and D1 are the intended operational system. The existing Worker supplies the queue, listing details, saved drafts, application bookkeeping, History and approved-board discovery. Legacy Sheets, Apps Script and scheduled ChatGPT workflows remain in use during the transition.
 
-- **Existing Worker and D1:** target shared state, interface and deterministic incremental processing, using native Cron Triggers.
-- **Scheduled ChatGPT:** employer research, nuanced listing evaluation and substantive answer drafting. Authenticated scheduled access to the Worker must first be proved (JH-061).
+- **The existing Worker and D1** should own scheduling via native Cron Triggers, work selection, orchestration, deterministic processing, validation, persistence, retries and recovery.
+- **Replaceable inference** supplies semantic judgment and language generation. Prefer an integration the Worker can call without maintaining scheduled ChatGPT tasks solely for Jobhunt.
 - **Google Drive and Gmail:** retain candidate materials and correspondence; favor existing Gmail integration for email evidence where practical.
 - **GitHub:** public source, documentation and generic versioned prompts. Private candidate context, credentials and operational data stay outside Git.
 
+**No inference mechanism has been selected.** [JH-092](BACKLOG.md#now) will investigate whether OpenAI’s Sign in with ChatGPT and ChatGPT plan usage can support unattended inference under the existing subscription. This privately hosted, single-user Worker may need separate approval. Eligibility, authentication lifecycle, runtime compatibility, usage limits and unattended execution are unverified. Only officially supported integrations qualify. No additional inference charges or infrastructure upgrades are authorized. Cloudflare Workers AI and MCP Events are other candidates.
+
 The user confirms Cloudflare Access protects the deployed Worker. Browser and API routes rely on that external protection. Same-origin validation and stale-form checks do not authenticate users.
 
-The [JH-061.1 connectivity experiment](docs/mcp-poc.md) adds a stateless `/mcp` endpoint. It requires a separate Access application and validates the forwarded JWT on every MCP request. Without the private configuration it stays disabled. Its only tool, `ping`, has no database access. The user reports successful interactive and unattended ChatGPT pings. Whether elevated CPU usage correlates with first MCP requests or signing-key fetches remains open.
+Scheduled ChatGPT with authenticated MCP remains a connectivity fallback. The user reports successful interactive and unattended calls to the [JH-061.1 experiment](docs/mcp-poc.md). The stateless `/mcp` endpoint requires a separate Access application and validates the forwarded JWT on every MCP request. Without the private configuration it stays disabled. Its only tool, `ping`, has no database access.
 
 ## Intended workflow
 
 Monitor approved employers’ ATS boards alongside broader job discovery. JH-018 targets a successful refresh every 48 hours per board. Availability verification will reuse the same board fetch (JH-045).
 
-The Worker screens titles for obvious role mismatches and saves decisions in D1. Retained postings, including uncertain cases, still require Fit assessment and listing intake before automated preparation. The planned handoff uses the Worker for form retrieval and routine classification, then scheduled ChatGPT for substantive drafts.
+**The immediate goal is automatic Queue population from discovered postings.** The Worker screens titles for obvious mismatches and saves decisions in D1. Retained postings, including uncertain cases, still need evaluation. JH-029, the first planned inference consumer, will assess fit and add suitable postings from approved employers to the Queue. It must persist unsuitable outcomes too, so repeat runs skip them.
+
+Each processor should pick up outstanding eligible work regardless of discovery date. Success means reliable unattended progress and automatic intake when suitable opportunities exist. Some days may yield none. Preparation follows with Worker form retrieval, deterministic routine classification and inference for substantive drafts.
 
 Employer approval, listing suitability, posting availability, preparation and application lifecycle remain independent. History contains every listing outside the active queue, including never-applied closures and dismissals. Posting closure never implies an application outcome. Application submission, withdrawal and ambiguous status changes remain under human control.
 
@@ -58,8 +62,8 @@ The [Worker configuration](jobhunt-web/wrangler.jsonc) defines two hourly [Cron 
 
 | Expression | Work per invocation | Rollout |
 |---|---|---|
-| `26 * * * *` | Discovery checks at most one due approved board and inserts up to 12 new postings. | Deployed (JH-018) |
-| `56 * * * *` | Title screening saves up to 12 decisions without fetching a board. | Verified locally, deployment pending |
+| `26 * * * *` | Discovery checks at most one due approved board and inserts up to 12 new postings. | User reports deployment (JH-018). Progress unverified (JH-063). |
+| `56 * * * *` | Title screening saves up to 12 decisions without fetching a board. | Verified locally (JH-075). Trigger deployment unconfirmed (JH-076). |
 
 Discovery selects due boards from D1. Screening reads pending and outdated decisions from D1, even when discovery was delayed or failed. The 30-minute offset reduces contention, and either processor can run first. Separate triggers isolate failures and CPU budgets. Reserve them for work that needs this isolation given the [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) of five triggers per account and 10 ms CPU per Cron invocation.
 
@@ -103,7 +107,7 @@ For environments still upgrading through migration 0008, pause traffic and write
 
 From `jobhunt-web/`, use Git Bash on Windows. Inspect the target database’s migration ledger before selecting upgrade steps. The user reports production migrations through 0012 are applied. Take a fresh backup before a later rollout if data has changed. Keep its path outside the repository.
 
-**Companies rollout (JH-077/JH-078).** Apply [0013](jobhunt-web/migrations/0013_discovery_failure_reason.sql) before deploying this revision. Both discovery writes and directory reads require the new column. The nullable addition accepts old writers, but they cannot maintain reasons. Avoid mixing writer versions because an older writer can leave a stale code. With 0012 confirmed, skip both pre-0008 commands below. Confirm only 0013 is pending and review the private export before applying. Verify the new column and an empty foreign key report before deployment. Confirm Access covers `/companies` and `/api/companies`. Deploying this checkout also publishes the pending JH-075 screening trigger, so include that change in rollout authorization.
+**Companies rollout (JH-077/JH-078).** Production status of [0013](jobhunt-web/migrations/0013_discovery_failure_reason.sql) is unconfirmed. Both discovery writes and directory reads require the new column. The nullable addition accepts old writers, but they cannot maintain reasons. Avoid mixing writer versions because an older writer can leave a stale code. With 0012 confirmed, skip both pre-0008 commands below. If 0013 is missing, confirm it is the only pending migration and review the private export before applying it. Verify the new column and an empty foreign key report before deployment. Confirm Access covers `/companies` and `/api/companies`. Check live triggers separately. A full deploy includes the JH-075 screening schedule, so include any trigger change in rollout authorization.
 
 ```bash
 npx wrangler d1 migrations list jobhunt --remote
@@ -137,7 +141,7 @@ AI workflow instructions are being piloted as version-controlled Markdown in [`p
 
 The D1 form consumer and bounded retry logic are implemented in source. Form retrieval dispatch and the D1 drafting handoff remain open.
 
-The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, authenticated AI connectivity, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
+The [backlog](BACKLOG.md) records delivery order and acceptance criteria. Cutover requires all necessary automated workflows **and manual operations** to function without Sheets, verified and authorized inference, private candidate-context migration, email reconciliation, verified unattended execution, and final source-to-target delta reconciliation. Preserve decisions, drafts, dates and application history. Verify release provenance and final data reconciliation, then retire Sheets dependencies and obsolete triggers without permanent dual writes. No cutover, deployment or live automation change is implied by documentation or local test completion.
 
 See [JOURNAL.md](JOURNAL.md) for decisions and historical evidence.
 
